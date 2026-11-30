@@ -1300,7 +1300,7 @@ index af71fa67..2163d365 100644
          if !sameRanges(a.preMealTargetRange.map { [$0] }, b.preMealTargetRange.map { [$0] }) {
              items.append(.therapySetting(.preMealCorrectionRangeOverride))
 diff --git a/Loop/Loop/View Controllers/StatusTableViewController.swift b/Loop/Loop/View Controllers/StatusTableViewController.swift
-index 9991db64..de9d6b6b 100644
+index 9991db64..83fa72fa 100644
 --- a/Loop/Loop/View Controllers/StatusTableViewController.swift	
 +++ b/Loop/Loop/View Controllers/StatusTableViewController.swift	
 @@ -412,6 +412,41 @@ final class StatusTableViewController: LoopChartsTableViewController {
@@ -1391,7 +1391,7 @@ index 9991db64..de9d6b6b 100644
          case .charts:
              return ChartRow.allCases.count
          case .status:
-@@ -1067,6 +1120,32 @@ final class StatusTableViewController: LoopChartsTableViewController {
+@@ -1067,6 +1120,33 @@ final class StatusTableViewController: LoopChartsTableViewController {
              hudView = cell.hudView
              cell.hudView.loopCompletionHUD.loopStatusColors = .loopStatus
  
@@ -1419,12 +1419,13 @@ index 9991db64..de9d6b6b 100644
 +                    .accessibilityIdentifier("label_ActiveProfile")
 +                }
 +                .margins(.vertical, 1)
++                .minSize(height: 0)
 +            }
 +            cell.backgroundColor = .secondarySystemBackground
              return cell
          case .charts:
              let cell = tableView.dequeueReusableCell(withIdentifier: ChartTableViewCell.className, for: indexPath) as! ChartTableViewCell
-@@ -1274,7 +1353,7 @@ final class StatusTableViewController: LoopChartsTableViewController {
+@@ -1274,7 +1354,7 @@ final class StatusTableViewController: LoopChartsTableViewController {
                      cell.setSubtitleLabel(label: nil)
                  }
              }
@@ -1433,7 +1434,7 @@ index 9991db64..de9d6b6b 100644
              break
          }
      }
-@@ -1299,7 +1378,7 @@ final class StatusTableViewController: LoopChartsTableViewController {
+@@ -1299,7 +1379,7 @@ final class StatusTableViewController: LoopChartsTableViewController {
              }
          case .alertWarning:
              return UITableView.automaticDimension
@@ -1442,7 +1443,7 @@ index 9991db64..de9d6b6b 100644
              return UITableView.automaticDimension
          }
      }
-@@ -1318,6 +1397,9 @@ final class StatusTableViewController: LoopChartsTableViewController {
+@@ -1318,6 +1398,9 @@ final class StatusTableViewController: LoopChartsTableViewController {
              }
          case .hud:
              break
@@ -1452,7 +1453,7 @@ index 9991db64..de9d6b6b 100644
          case .status:
              switch StatusRow(rawValue: indexPath.row)! {
              case .status:
-@@ -1707,6 +1789,18 @@ final class StatusTableViewController: LoopChartsTableViewController {
+@@ -1707,6 +1790,18 @@ final class StatusTableViewController: LoopChartsTableViewController {
          present(hostingController, animated: true)
      }
  

@@ -1200,7 +1200,7 @@ index e3fdb60b..b7a796db 100644
  extension SettingsManager: SettingsStoreDelegate {
      func settingsStoreHasUpdatedSettingsData(_ settingsStore: SettingsStore) {
 diff --git a/Loop/Loop/View Controllers/StatusTableViewController.swift b/Loop/Loop/View Controllers/StatusTableViewController.swift
-index c59acb5a..c5d44014 100644
+index c59acb5a..af1f7130 100644
 --- a/Loop/Loop/View Controllers/StatusTableViewController.swift	
 +++ b/Loop/Loop/View Controllers/StatusTableViewController.swift	
 @@ -392,6 +392,41 @@ final class StatusTableViewController: LoopChartsTableViewController {
@@ -1291,7 +1291,7 @@ index c59acb5a..c5d44014 100644
          case .charts:
              return ChartRow.allCases.count
          case .status:
-@@ -1061,6 +1114,32 @@ final class StatusTableViewController: LoopChartsTableViewController {
+@@ -1061,6 +1114,33 @@ final class StatusTableViewController: LoopChartsTableViewController {
              let cell = tableView.dequeueReusableCell(withIdentifier: HUDViewTableViewCell.className, for: indexPath) as! HUDViewTableViewCell
              hudView = cell.hudView
  
@@ -1319,12 +1319,13 @@ index c59acb5a..c5d44014 100644
 +                    .accessibilityIdentifier("label_ActiveProfile")
 +                }
 +                .margins(.vertical, 1)
++                .minSize(height: 0)
 +            }
 +            cell.backgroundColor = .secondarySystemBackground
              return cell
          case .charts:
              let cell = tableView.dequeueReusableCell(withIdentifier: ChartTableViewCell.className, for: indexPath) as! ChartTableViewCell
-@@ -1249,7 +1328,7 @@ final class StatusTableViewController: LoopChartsTableViewController {
+@@ -1249,7 +1329,7 @@ final class StatusTableViewController: LoopChartsTableViewController {
                      cell.setSubtitleLabel(label: nil)
                  }
              }
@@ -1333,7 +1334,7 @@ index c59acb5a..c5d44014 100644
              break
          }
      }
-@@ -1270,7 +1349,7 @@ final class StatusTableViewController: LoopChartsTableViewController {
+@@ -1270,7 +1350,7 @@ final class StatusTableViewController: LoopChartsTableViewController {
              case .iob, .dose, .cob:
                  return max(106, 0.21 * availableSize)
              }
@@ -1342,7 +1343,7 @@ index c59acb5a..c5d44014 100644
              return UITableView.automaticDimension
          }
      }
-@@ -1287,6 +1366,9 @@ final class StatusTableViewController: LoopChartsTableViewController {
+@@ -1287,6 +1367,9 @@ final class StatusTableViewController: LoopChartsTableViewController {
              }
          case .hud:
              break
@@ -1352,7 +1353,7 @@ index c59acb5a..c5d44014 100644
          case .status:
              switch StatusRow(rawValue: indexPath.row)! {
              case .status:
-@@ -1670,7 +1752,7 @@ final class StatusTableViewController: LoopChartsTableViewController {
+@@ -1670,7 +1753,7 @@ final class StatusTableViewController: LoopChartsTableViewController {
                                            pumpManagerSettingsViewModel: pumpViewModel,
                                            cgmManagerSettingsViewModel: cgmViewModel,
                                            servicesViewModel: servicesViewModel,
@@ -1361,7 +1362,7 @@ index c59acb5a..c5d44014 100644
                                            sensitivityOverridesEnabled: FeatureFlags.sensitivityOverridesEnabled,
                                            initialDosingEnabled: deviceManager.loopManager.settings.dosingEnabled,
                                            isClosedLoopAllowed: automaticDosingStatus.$isAutomaticDosingAllowed,
-@@ -1687,6 +1769,19 @@ final class StatusTableViewController: LoopChartsTableViewController {
+@@ -1687,6 +1770,19 @@ final class StatusTableViewController: LoopChartsTableViewController {
          present(hostingController, animated: true)
      }
  
