@@ -1300,25 +1300,33 @@ index af71fa67..2163d365 100644
          if !sameRanges(a.preMealTargetRange.map { [$0] }, b.preMealTargetRange.map { [$0] }) {
              items.append(.therapySetting(.preMealCorrectionRangeOverride))
 diff --git a/Loop/Loop/View Controllers/StatusTableViewController.swift b/Loop/Loop/View Controllers/StatusTableViewController.swift
-index 9991db64..9d26b036 100644
+index 9991db64..de9d6b6b 100644
 --- a/Loop/Loop/View Controllers/StatusTableViewController.swift	
 +++ b/Loop/Loop/View Controllers/StatusTableViewController.swift	
-@@ -412,6 +412,33 @@ final class StatusTableViewController: LoopChartsTableViewController {
+@@ -412,6 +412,41 @@ final class StatusTableViewController: LoopChartsTableViewController {
          return max(0, window.edgeInsets(for: .safeArea(cornerAdaptation: .vertical)).top - window.safeAreaInsets.top)
      }
  
-+    /// The active profile's name, once profiles other than Default exist, and until when it stays active.
-+    private var activeProfileName: String? {
++    /// The status screen's profile row: the active profile's name, and until when it stays active.
++    private struct ActiveProfileRow: Equatable {
++        var name: String
++        var startsPaused: Bool
++        var accessibilityLabel: String
++    }
++
++    /// The profile row, once profiles other than Default exist.
++    private var activeProfileRow: ActiveProfileRow? {
 +        let loopSettings = settingsManager.loopSettings
 +        guard !landscapeMode, loopSettings.therapyProfiles.count > 1 || loopSettings.activeProfileName != nil else {
 +            return nil
 +        }
-+        var label = String(format: NSLocalizedString("Profile: %1$@", comment: "Status screen label naming the active therapy profile (1: profile name)"), TherapyProfiles.activeName(loopSettings.activeProfileName))
++        let name = TherapyProfiles.activeName(loopSettings.activeProfileName)
++        var label = String(format: NSLocalizedString("Profile: %1$@", comment: "Status screen label naming the active therapy profile (1: profile name)"), name)
 +        let scheduledSwitches = loopSettings.scheduledSwitches
 +        let pausedCount = scheduledSwitches.filter(\.paused).count
 +        if !scheduledSwitches.isEmpty, pausedCount == scheduledSwitches.count {
 +            label += " · " + NSLocalizedString("all starts paused", comment: "Status screen: every scheduled profile start is paused")
-+            return label
++            return ActiveProfileRow(name: name, startsPaused: true, accessibilityLabel: label)
 +        }
 +        if let next = deviceManager.nextScheduledProfileSwitch(after: loopSettings.scheduledSwitchesSettledAt ?? Date()) {
 +            label += " · " + String(format: NSLocalizedString("until %1$@ starts %2$@ %3$@", comment: "Status screen: the next scheduled profile start (1: profile name, 2: short weekday, 3: time)"),
@@ -1329,15 +1337,15 @@ index 9991db64..9d26b036 100644
 +        } else if pausedCount > 1 {
 +            label += " · " + String(format: NSLocalizedString("%1$d starts paused", comment: "Status screen: scheduled profile starts are paused (1: number of paused starts)"), pausedCount)
 +        }
-+        return label
++        return ActiveProfileRow(name: name, startsPaused: pausedCount > 0, accessibilityLabel: label)
 +    }
 +
-+    private var displayedActiveProfileName: String?
++    private var displayedActiveProfileRow: ActiveProfileRow?
 +
      private var shouldShowStatus: Bool {
          return !landscapeMode && statusRowMode.hasRow
      }
-@@ -718,6 +745,7 @@ final class StatusTableViewController: LoopChartsTableViewController {
+@@ -718,6 +753,7 @@ final class StatusTableViewController: LoopChartsTableViewController {
          case presets
          case alertWarning
          case hud
@@ -1345,27 +1353,27 @@ index 9991db64..9d26b036 100644
          case status
          case charts
      }
-@@ -870,6 +898,9 @@ final class StatusTableViewController: LoopChartsTableViewController {
+@@ -870,6 +906,9 @@ final class StatusTableViewController: LoopChartsTableViewController {
              landscapeMode = traitCollection.verticalSizeClass == .compact
          }
  
-+        let oldActiveProfileName = displayedActiveProfileName
-+        displayedActiveProfileName = activeProfileName
++        let oldActiveProfileRow = displayedActiveProfileRow
++        displayedActiveProfileRow = activeProfileRow
 +
          let presetsIsVisible = self.shouldShowPresets
          let hudIsVisible = self.shouldShowHUD
          let statusIsVisible = self.shouldShowStatus
-@@ -899,6 +930,18 @@ final class StatusTableViewController: LoopChartsTableViewController {
+@@ -899,6 +938,18 @@ final class StatusTableViewController: LoopChartsTableViewController {
              break
          }
  
 +        let activeProfileIndexPath = IndexPath(row: 0, section: Section.activeProfile.rawValue)
-+        switch (oldActiveProfileName, displayedActiveProfileName) {
++        switch (oldActiveProfileRow, displayedActiveProfileRow) {
 +        case (nil, .some):
 +            tableView.insertRows(at: [activeProfileIndexPath], with: animated ? .top : .none)
 +        case (.some, nil):
 +            tableView.deleteRows(at: [activeProfileIndexPath], with: animated ? .fade : .none)
-+        case (.some(let oldName), .some(let newName)) where oldName != newName:
++        case (.some(let oldRow), .some(let newRow)) where oldRow != newRow:
 +            tableView.reloadRows(at: [activeProfileIndexPath], with: animated ? .fade : .none)
 +        default:
 +            break
@@ -1374,43 +1382,49 @@ index 9991db64..9d26b036 100644
          let statusIndexPath = IndexPath(row: StatusRow.status.rawValue, section: Section.status.rawValue)
  
          switch (statusWasVisible, statusIsVisible) {
-@@ -979,6 +1022,8 @@ final class StatusTableViewController: LoopChartsTableViewController {
+@@ -979,6 +1030,8 @@ final class StatusTableViewController: LoopChartsTableViewController {
              return shouldShowBannerWarning ? 1 : 0
          case .hud:
              return shouldShowHUD ? 1 : 0
 +        case .activeProfile:
-+            return displayedActiveProfileName != nil ? 1 : 0
++            return displayedActiveProfileRow != nil ? 1 : 0
          case .charts:
              return ChartRow.allCases.count
          case .status:
-@@ -1067,6 +1112,26 @@ final class StatusTableViewController: LoopChartsTableViewController {
+@@ -1067,6 +1120,32 @@ final class StatusTableViewController: LoopChartsTableViewController {
              hudView = cell.hudView
              cell.hudView.loopCompletionHUD.loopStatusColors = .loopStatus
  
 +            return cell
 +        case .activeProfile:
 +            let cell = UITableViewCell()
-+            let label = displayedActiveProfileName ?? ""
-+            cell.contentConfiguration = UIHostingConfiguration {
-+                HStack(spacing: 6) {
-+                    Image(systemName: "person.crop.circle")
-+                    Text(label)
-+                        .lineLimit(2)
-+                        .multilineTextAlignment(.center)
++            if let row = displayedActiveProfileRow {
++                cell.contentConfiguration = UIHostingConfiguration {
++                    HStack(spacing: 4) {
++                        Image(systemName: "person.crop.circle")
++                        Text(row.name)
++                            .multilineTextAlignment(.center)
++                            .fixedSize(horizontal: false, vertical: true)
++                        if row.startsPaused {
++                            Image(systemName: "pause.circle")
++                        }
++                    }
++                    .font(.caption.weight(.semibold))
++                    .foregroundStyle(.primary)
++                    .frame(maxWidth: .infinity, minHeight: 22)
++                    .accessibilityElement(children: .ignore)
++                    .accessibilityLabel(row.accessibilityLabel)
++                    .accessibilityHint(NSLocalizedString("Opens Profiles", comment: "Accessibility hint of the status screen profile row"))
++                    .accessibilityAddTraits(.isButton)
++                    .accessibilityIdentifier("label_ActiveProfile")
 +                }
-+                .font(.footnote.weight(.semibold))
-+                .foregroundStyle(.secondary)
-+                .frame(maxWidth: .infinity)
-+                .accessibilityElement(children: .combine)
-+                .accessibilityIdentifier("label_ActiveProfile")
++                .margins(.vertical, 1)
 +            }
-+            .margins(.vertical, 4)
 +            cell.backgroundColor = .secondarySystemBackground
-+            cell.selectionStyle = .none
              return cell
          case .charts:
              let cell = tableView.dequeueReusableCell(withIdentifier: ChartTableViewCell.className, for: indexPath) as! ChartTableViewCell
-@@ -1274,7 +1339,7 @@ final class StatusTableViewController: LoopChartsTableViewController {
+@@ -1274,7 +1353,7 @@ final class StatusTableViewController: LoopChartsTableViewController {
                      cell.setSubtitleLabel(label: nil)
                  }
              }
@@ -1419,7 +1433,7 @@ index 9991db64..9d26b036 100644
              break
          }
      }
-@@ -1299,7 +1364,7 @@ final class StatusTableViewController: LoopChartsTableViewController {
+@@ -1299,7 +1378,7 @@ final class StatusTableViewController: LoopChartsTableViewController {
              }
          case .alertWarning:
              return UITableView.automaticDimension
@@ -1428,15 +1442,35 @@ index 9991db64..9d26b036 100644
              return UITableView.automaticDimension
          }
      }
-@@ -1316,7 +1381,7 @@ final class StatusTableViewController: LoopChartsTableViewController {
-                 tableView.deselectRow(at: indexPath, animated: true)
-                 presentUnmuteAlertConfirmation()
+@@ -1318,6 +1397,9 @@ final class StatusTableViewController: LoopChartsTableViewController {
              }
--        case .hud:
-+        case .hud, .activeProfile:
+         case .hud:
              break
++        case .activeProfile:
++            tableView.deselectRow(at: indexPath, animated: true)
++            presentTherapyProfiles()
          case .status:
              switch StatusRow(rawValue: indexPath.row)! {
+             case .status:
+@@ -1707,6 +1789,18 @@ final class StatusTableViewController: LoopChartsTableViewController {
+         present(hostingController, animated: true)
+     }
+ 
++    private func presentTherapyProfiles() {
++        let settingsViewModel = statusTableViewModel.settingsViewModel
++        let profilesView = TherapyProfilesView(viewModel: TherapyProfilesViewModel(profileDelegate: settingsViewModel.deviceManager,
++                                                                                  therapySettingsDelegate: settingsViewModel.therapySettingsViewModelDelegate,
++                                                                                  therapySettings: settingsViewModel.therapySettings))
++            .environmentObject(deviceManager.displayGlucosePreference)
++            .environment(\.appName, Bundle.main.bundleDisplayName)
++            .environment(\.chartColorPalette, .primary)
++            .environment(\.dosingStrategySelectionEnabled, FeatureFlags.dosingStrategySelectionEnabled)
++        present(DismissibleHostingController(content: profilesView, isModalInPresentation: false, colorPalette: .default), animated: true)
++    }
++
+     private func onPumpTapped() {
+         guard let pumpManager = deviceManager.pumpManager as? PumpManagerUI else {
+             return
 diff --git a/Loop/Loop/Views/CurrentSetupView.swift b/Loop/Loop/Views/CurrentSetupView.swift
 index 358ea92b..6ef3d4e3 100644
 --- a/Loop/Loop/Views/CurrentSetupView.swift
