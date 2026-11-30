@@ -21,13 +21,22 @@ This is not medical advice. Switching a profile changes the settings Loop doses 
 
 ## Moving from the earlier Profiles customization
 
-The earlier version saved profiles as files on the phone. The first time the new version runs, it moves those profiles into Loop's settings, and once settings that hold them are saved, it deletes their files. Nothing needs to be done by hand. Loop keeps at most 20 profiles, Default included. Profiles beyond that, with a name that can not be used, or with the name of a profile Loop already has with other values, are not moved: Loop names them in an alert and keeps their files on the phone in `Documents/LoopProfile/NotMoved`, as it does with any file it can not read. Only the files of profiles that were moved are deleted.
+The earlier version saved profiles as files on the phone, in `Documents/LoopProfile`. The first time the new version runs, it copies those profiles into Loop's settings. Nothing needs to be done by hand. The files stay on the phone unchanged, and each file is copied once: a profile you later edit, rename or delete in the new version stays the way you left it. Loop keeps at most 20 profiles, Default included. Profiles beyond that, with a name that can not be used, or with the name of a profile Loop already has with other values, are not copied, and Loop names them in an alert.
 
 - Names that the new rules do not allow are adjusted: spaces at the start or end are removed, a `.` becomes `,`, a leading `$` is removed, and a profile named Default becomes "Saved Default". If two names end up the same, a number is added.
-- The profile that was loaded last stays active only when its values equal the settings Loop doses with. Otherwise Default, holding the current settings, is active. No settings Loop doses with are changed by the move.
+- The profile that was loaded last stays active only when its values equal the settings Loop doses with. Otherwise Default, holding the current settings, is active. No settings Loop doses with are changed by the copy.
 - Check the Profiles screen after the update.
 
-If you remove this customization again, Loop keeps dosing with the settings of the profile that was active. The other profiles stay in the stored settings, but Loop without the customization does not show them, and the files of moved profiles are gone.
+## Going back to an earlier build
+
+A Loop build without this version of Profiles, such as an older TestFlight build with the earlier customization or Loop without customizations, saves Loop's settings without the profiles every time it starts. After one start of such a build, the profiles and the scheduled switches of the new version are gone from Loop's settings. Loop keeps dosing with the therapy settings that were active, and those are not changed.
+
+- The earlier customization still finds its profile files and shows the profiles as they were when you updated.
+- When the new version runs again, it reads the files again and shows a "Profiles Restored" alert naming the profiles. They hold the values in the files, including changes made with the earlier customization.
+- Profiles you created or changed only in the new version are not restored, a profile you deleted in the new version comes back if its file exists, and scheduled switches have to be set up again. No profile switches on a schedule until you do.
+- Review each profile on the Profiles screen before you activate it, and talk to your care team if you are unsure which settings to use.
+
+If you remove this customization, Loop keeps dosing with the settings of the profile that was active. The other profiles are no longer in Loop's settings after its first start, and the profile files of the earlier customization stay on the phone.
 
 ## Patches
 
@@ -56,4 +65,4 @@ The patches are built from the pull request branches and arranged so they apply 
 - Strings are English only and the tests of the pull request are not included.
 - On `dev`, LoopDataManager holds the settings, so the profile code keeps the active profile in step with the live schedules before each read and change. SettingsView gets a Profiles row next to Therapy Settings that opens the profiles in the settings navigation, because basal_lock changes the settings sheets.
 
-Checked on 2026-11-23: each patch applies before and after every other customization for its branch and reverses cleanly, and with all of them together (remote_carb_edit and remote_window, high_carb_limit and low_carb_limit, and meal_days and meal_week, do not apply together with each other, with or without this one; `nextdev_remote_window.patch` does not apply to the current next-dev on its own). Both branches build. Remote switching works from LoopFollow 8.0.0 and from LoopFollow dev with profile editing.
+Checked on 2026-11-30: each patch applies before and after every other customization for its branch and reverses cleanly, and with all of them together (remote_carb_edit and remote_window, high_carb_limit and low_carb_limit, and meal_days and meal_week, do not apply together with each other, with or without this one; `nextdev_remote_window.patch` does not apply to the current next-dev on its own). Both branches build. Remote switching works from LoopFollow 8.0.0 and from LoopFollow dev with profile editing.

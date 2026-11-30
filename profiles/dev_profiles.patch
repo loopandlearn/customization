@@ -1,9 +1,9 @@
 Submodule Loop contains modified content
 diff --git a/Loop/Loop/Managers/DeviceDataManager.swift b/Loop/Loop/Managers/DeviceDataManager.swift
-index cabca1e6..a4654c2d 100644
+index cabca1e6..6a323006 100644
 --- a/Loop/Loop/Managers/DeviceDataManager.swift
 +++ b/Loop/Loop/Managers/DeviceDataManager.swift
-@@ -149,6 +149,15 @@ final class DeviceDataManager {
+@@ -149,6 +149,21 @@ final class DeviceDataManager {
  
      
      var doseEnactor = DoseEnactor()
@@ -16,10 +16,16 @@ index cabca1e6..a4654c2d 100644
 +
 +    /// The profiles the issued pump-change alert names, or nil when it is not issued.
 +    var therapyProfilesFailingAlertNames: [String]?
++
++    /// True once every profile file is handled; the files change only while another build runs.
++    var fileTherapyProfilesSettled = false
++
++    /// The fingerprints of the profile files imported since launch, by file name, until settings stored after `date` hold them.
++    var fileTherapyProfilesImported: (date: Date, fingerprints: [String: String])?
      
      // MARK: Stores
      let healthStore: HKHealthStore
-@@ -269,6 +278,7 @@ final class DeviceDataManager {
+@@ -269,6 +284,7 @@ final class DeviceDataManager {
  
          self.pluginManager = pluginManager
          self.alertManager = alertManager
@@ -27,7 +33,7 @@ index cabca1e6..a4654c2d 100644
          self.bluetoothProvider = bluetoothProvider
          self.alertPresenter = alertPresenter
          
-@@ -935,6 +945,9 @@ extension DeviceDataManager {
+@@ -935,6 +951,9 @@ extension DeviceDataManager {
  
      func didBecomeActive() {
          updatePumpManagerBLEHeartbeatPreference()
@@ -37,7 +43,7 @@ index cabca1e6..a4654c2d 100644
      }
  
      func updatePumpManagerBLEHeartbeatPreference() {
-@@ -1198,6 +1211,13 @@ extension DeviceDataManager: PumpManagerDelegate {
+@@ -1198,6 +1217,13 @@ extension DeviceDataManager: PumpManagerDelegate {
                  }
              }
          }
@@ -51,7 +57,7 @@ index cabca1e6..a4654c2d 100644
      }
  
      func updatePumpIsAllowingAutomation(status: PumpManagerStatus) {
-@@ -1300,6 +1320,9 @@ extension DeviceDataManager: PumpManagerOnboardingDelegate {
+@@ -1300,6 +1326,9 @@ extension DeviceDataManager: PumpManagerOnboardingDelegate {
          DispatchQueue.main.async {
              self.refreshDeviceData()
              self.settingsManager.storeSettings()
@@ -61,7 +67,7 @@ index cabca1e6..a4654c2d 100644
          }
      }
  
-@@ -1656,8 +1679,35 @@ extension DeviceDataManager : RemoteDataServicesManagerDelegate {
+@@ -1656,8 +1685,35 @@ extension DeviceDataManager : RemoteDataServicesManagerDelegate {
  
  extension DeviceDataManager: TherapySettingsViewModelDelegate {
      
@@ -98,7 +104,7 @@ index cabca1e6..a4654c2d 100644
      }
      
      func syncDeliveryLimits(deliveryLimits: DeliveryLimits, completion: @escaping (Swift.Result<DeliveryLimits, Error>) -> Void) {
-@@ -1673,7 +1723,41 @@ extension DeviceDataManager: TherapySettingsViewModelDelegate {
+@@ -1673,7 +1729,41 @@ extension DeviceDataManager: TherapySettingsViewModelDelegate {
          }
      }
      
@@ -140,7 +146,7 @@ index cabca1e6..a4654c2d 100644
  
          loopManager.mutateSettings { settings in
              settings.glucoseTargetRangeSchedule = therapySettings.glucoseTargetRangeSchedule
-@@ -1687,6 +1771,9 @@ extension DeviceDataManager: TherapySettingsViewModelDelegate {
+@@ -1687,6 +1777,9 @@ extension DeviceDataManager: TherapySettingsViewModelDelegate {
              settings.carbRatioSchedule = therapySettings.carbRatioSchedule
              settings.insulinSensitivitySchedule = therapySettings.insulinSensitivitySchedule
          }
@@ -150,7 +156,7 @@ index cabca1e6..a4654c2d 100644
      }
      
      func pumpSupportedIncrements() -> PumpSupportedIncrements? {
-@@ -1789,8 +1876,716 @@ extension DeviceDataManager: DeviceSupportDelegate {
+@@ -1789,8 +1882,730 @@ extension DeviceDataManager: DeviceSupportDelegate {
      }
  }
  
@@ -710,39 +716,37 @@ index cabca1e6..a4654c2d 100644
 +    }
 +
 +    private static let fileTherapyProfileActiveNameKey = "currentProfileName"
-+    private static let fileTherapyProfileLeftOutKey = "com.loopkit.Loop.TherapyProfileFilesLeftOut"
 +
 +    private static var fileTherapyProfileDirectory: URL {
 +        FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("LoopProfile")
 +    }
 +
-+    /// Moves profiles saved as files by the earlier Profiles customization into the stored settings. The files of
-+    /// imported profiles are deleted once settings holding every imported profile are stored; until then each call
-+    /// imports what is missing. Names are changed to pass the name rules. A profile beyond the profile limit, with a
-+    /// name that can not be used, or with the name of a stored profile holding other values is named in one alert and
-+    /// not tried again; its file, and any file that can not be
-+    /// read, is kept in `LoopProfile/NotMoved`. The saved active profile stays active only when its values equal the
-+    /// live settings; otherwise the active profile is unchanged.
++    /// Copies profiles saved as files by the earlier Profiles customization into the stored settings. The files and the
++    /// earlier version's active profile name stay as they are, so the earlier version still finds its profiles. Each
++    /// file is handled once per set of values: `fileTherapyProfilesHandledKey` holds the fingerprint of every file
++    /// whose profile is stored or was left out. Names are changed to pass the name rules. A profile beyond the profile
++    /// limit, with a name that can not be used, or with the name of a stored profile holding other values is named in
++    /// one alert and left out. The saved active profile becomes active only when its values equal the live settings.
++    /// After a build without profiles stored the settings, every file is read again and an alert says so.
 +    func importFileTherapyProfilesIfNeeded(defaults: UserDefaults = .standard) {
-+        let directory = Self.fileTherapyProfileDirectory
-+        guard FileManager.default.fileExists(atPath: directory.path) else {
++        guard !fileTherapyProfilesSettled else {
 +            return
 +        }
-+        let files = ((try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)) ?? [])
++        let files = ((try? FileManager.default.contentsOfDirectory(at: Self.fileTherapyProfileDirectory, includingPropertiesForKeys: nil)) ?? [])
 +            .filter { $0.pathExtension == "json" }
 +            .sorted { $0.lastPathComponent < $1.lastPathComponent }
 +
 +        guard !files.isEmpty else {
++            defaults.removeObject(forKey: SettingsManager.fileTherapyProfilesReadAgainKey)
++            fileTherapyProfilesSettled = true
 +            return
 +        }
 +
-+        var savedFiles: [(url: URL, profile: FileTherapyProfile)] = []
-+        var unreadable: [URL] = []
++        var savedFiles: [(fileName: String, profile: FileTherapyProfile)] = []
 +        for file in files {
 +            do {
-+                savedFiles.append((file, try JSONDecoder().decode(FileTherapyProfile.self, from: Data(contentsOf: file))))
++                savedFiles.append((file.lastPathComponent, try JSONDecoder().decode(FileTherapyProfile.self, from: Data(contentsOf: file))))
 +            } catch {
-+                unreadable.append(file)
 +                log.error("Profile file %{public}@ not imported: %{public}@", file.lastPathComponent, String(describing: error))
 +            }
 +        }
@@ -751,32 +755,34 @@ index cabca1e6..a4654c2d 100644
 +
 +        let names = Self.importNames(for: saved.map(\.name))
 +        let storedProfiles = settingsManager.settingsStore.latestSettings?.therapyProfiles ?? []
-+        let leftOut = Set(defaults.stringArray(forKey: Self.fileTherapyProfileLeftOutKey) ?? [])
-+        // A file is settled once its profile is stored with the same values, or once it has been left out.
-+        let settled = zip(saved, names).allSatisfy { file, name in
-+            leftOut.contains(name) || storedProfiles.contains { stored in
-+                stored.name.lowercased() == name.lowercased() && stored.hasSameValues(as: file.therapyProfile(named: name))
++        var handled = defaults.dictionary(forKey: SettingsManager.fileTherapyProfilesHandledKey) as? [String: String] ?? [:]
++        if let imported = fileTherapyProfilesImported, let stored = settingsManager.settingsStore.latestSettings, stored.date >= imported.date {
++            handled.merge(imported.fingerprints) { $1 }
++            fileTherapyProfilesImported = nil
++        }
++        // A file is handled once its profile is stored, or once it has been left out.
++        var pending: [(fileName: String, profile: TherapyProfile, fingerprint: String)] = []
++        for (file, name) in zip(savedFiles, names) {
++            let profile = file.profile.therapyProfile(named: name)
++            let fingerprint = profile.fingerprint(unit: .milligramsPerDeciliter) ?? ""
++            guard handled[file.fileName] != fingerprint, fileTherapyProfilesImported?.fingerprints[file.fileName] != fingerprint else {
++                continue
++            }
++            if storedProfiles.contains(where: { $0.name.lowercased() == name.lowercased() && $0.hasSameValues(as: profile) }) {
++                handled[file.fileName] = fingerprint
++            } else {
++                pending.append((file.fileName, profile, fingerprint))
 +            }
 +        }
-+        if settled {
-+            let notMoved = directory.appendingPathComponent("NotMoved")
-+            do {
-+                for (file, name) in zip(savedFiles.map(\.url), names) where !leftOut.contains(name) {
-+                    try FileManager.default.removeItem(at: file)
-+                }
-+                let kept = zip(savedFiles.map(\.url), names).filter { leftOut.contains($0.1) }.map(\.0) + unreadable
-+                if !kept.isEmpty {
-+                    try FileManager.default.createDirectory(at: notMoved, withIntermediateDirectories: true)
-+                    for file in kept {
-+                        try FileManager.default.moveItem(at: file, to: notMoved.appendingPathComponent(file.lastPathComponent))
-+                    }
-+                }
-+                defaults.removeObject(forKey: Self.fileTherapyProfileActiveNameKey)
-+                defaults.removeObject(forKey: Self.fileTherapyProfileLeftOutKey)
-+                log.default("Profiles saved as files are stored in the settings; %d files are deleted, %d kept in NotMoved", files.count - kept.count, kept.count)
-+            } catch {
-+                log.error("Profile files not settled: %{public}@", String(describing: error))
++        defaults.set(handled, forKey: SettingsManager.fileTherapyProfilesHandledKey)
++
++        guard !pending.isEmpty else {
++            guard fileTherapyProfilesImported == nil else {
++                return
 +            }
++            defaults.removeObject(forKey: SettingsManager.fileTherapyProfilesReadAgainKey)
++            fileTherapyProfilesSettled = true
++            log.default("Profiles saved as files are stored in the settings or left out; %d files are kept", files.count)
 +            return
 +        }
 +
@@ -785,43 +791,50 @@ index cabca1e6..a4654c2d 100644
 +            return
 +        }
 +
++        func issue(title: String, body: String, alertIdentifier: String) {
++            let content = Alert.Content(title: title, body: body, acknowledgeActionButtonLabel: "OK")
++            let alert = Alert(identifier: Alert.Identifier(managerIdentifier: "TherapyProfiles", alertIdentifier: alertIdentifier),
++                              foregroundContent: content,
++                              backgroundContent: content,
++                              trigger: .immediate)
++            therapyProfileAlertIssuer?.issueAlert(alert)
++        }
++
 +        var profiles = TherapyProfiles.resolved(therapyProfileSettings.therapyProfiles, activeProfileName: therapyProfileSettings.activeProfileName, live: live)
 +        var imported: [String] = []
-+        var newlyLeftOut: [String] = []
-+        for (file, name) in zip(saved, names) {
-+            let profile = file.therapyProfile(named: name)
-+            guard !leftOut.contains(name) else {
-+                continue
-+            }
++        var importedFingerprints: [String: String] = [:]
++        var leftOut: [String] = []
++        for file in pending {
++            let profile = file.profile
 +            if let existing = profiles.first(where: { $0.name.lowercased() == profile.name.lowercased() }) {
 +                if !existing.hasSameValues(as: profile) {
 +                    log.error("Profile file %{public}@ not imported: a profile with that name exists", profile.name)
-+                    newlyLeftOut.append(name)
++                    leftOut.append(profile.name)
++                    handled[file.fileName] = file.fingerprint
 +                }
 +                continue
 +            }
 +            guard profiles.count < TherapyProfileValidator.maximumProfileCount else {
 +                log.error("Profile file %{public}@ not imported: Loop keeps at most %d profiles", profile.name, TherapyProfileValidator.maximumProfileCount)
-+                newlyLeftOut.append(name)
++                leftOut.append(profile.name)
++                handled[file.fileName] = file.fingerprint
 +                continue
 +            }
 +            do {
 +                _ = try TherapyProfileValidator.validateName(profile.name, isDefault: false, existingNames: profiles.map(\.name))
 +                profiles.append(profile)
 +                imported.append(profile.name)
++                importedFingerprints[file.fileName] = file.fingerprint
 +            } catch {
 +                log.error("Profile file %{public}@ not imported: %{public}@", profile.name, error.localizedDescription)
-+                newlyLeftOut.append(name)
++                leftOut.append(profile.name)
++                handled[file.fileName] = file.fingerprint
 +            }
 +        }
-+        if !newlyLeftOut.isEmpty {
-+            defaults.set(Array(leftOut) + newlyLeftOut, forKey: Self.fileTherapyProfileLeftOutKey)
-+            let body = String(format: "These profiles saved by the earlier version of Profiles were not moved into Loop's settings, because Loop keeps at most %1$d profiles, or the name can not be used or is already taken. Their files are kept on this phone, in Loop's LoopProfile/NotMoved folder:\n\n%2$@", TherapyProfileValidator.maximumProfileCount, newlyLeftOut.joined(separator: "\n"))
-+            let content = Alert.Content(title: "Profiles Not Moved", body: body, acknowledgeActionButtonLabel: "OK")
-+            therapyProfileAlertIssuer?.issueAlert(Alert(identifier: Alert.Identifier(managerIdentifier: "TherapyProfiles", alertIdentifier: "fileImport"),
-+                                     foregroundContent: content,
-+                                     backgroundContent: content,
-+                                     trigger: .immediate))
++        if !leftOut.isEmpty {
++            defaults.set(handled, forKey: SettingsManager.fileTherapyProfilesHandledKey)
++            let body = String(format: "These profiles saved by the earlier version of Profiles were not copied into Loop's settings, because Loop keeps at most %1$d profiles, or the name can not be used or is already taken. Their files are kept on this phone, in Loop's LoopProfile folder:\n\n%2$@", TherapyProfileValidator.maximumProfileCount, leftOut.joined(separator: "\n"))
++            issue(title: "Profiles Not Moved", body: body, alertIdentifier: "fileImport")
 +        }
 +        guard !imported.isEmpty else {
 +            return
@@ -838,7 +851,14 @@ index cabca1e6..a4654c2d 100644
 +            activeProfileName = current.name
 +        }
 +
++        if defaults.bool(forKey: SettingsManager.fileTherapyProfilesReadAgainKey) {
++            defaults.removeObject(forKey: SettingsManager.fileTherapyProfilesReadAgainKey)
++            let body = String(format: "A version of Loop without these profiles has run on this phone, and Loop's settings held no profiles after it. The profiles saved by the earlier version of Profiles were read again from its files:\n\n%1$@\n\nProfiles created, changed or deleted in Settings > Profiles, and all scheduled switches, are not included. Review each profile in Settings > Profiles before you activate it, and set up scheduled switches again if you use them.", imported.joined(separator: "\n"))
++            issue(title: "Profiles Restored", body: body, alertIdentifier: "fileImportReadAgain")
++        }
++
 +        log.default("Importing %d profiles saved as files, active: %{public}@", imported.count, TherapyProfiles.activeName(activeProfileName))
++        fileTherapyProfilesImported = (Date(), importedFingerprints.merging(fileTherapyProfilesImported?.fingerprints ?? [:]) { first, _ in first })
 +        mutateTherapyProfileSettings { settings in
 +            settings.therapyProfiles = profiles
 +            settings.activeProfileName = activeProfileName
@@ -1064,7 +1084,7 @@ index 3fb788f9..f04d200b 100644
 +    }
 +}
 diff --git a/Loop/Loop/Managers/SettingsManager.swift b/Loop/Loop/Managers/SettingsManager.swift
-index e3fdb60b..e371c6ba 100644
+index e3fdb60b..b7a796db 100644
 --- a/Loop/Loop/Managers/SettingsManager.swift
 +++ b/Loop/Loop/Managers/SettingsManager.swift
 @@ -20,6 +20,8 @@ import os.log
@@ -1076,7 +1096,15 @@ index e3fdb60b..e371c6ba 100644
  }
  
  class SettingsManager {
-@@ -109,13 +111,24 @@ class SettingsManager {
+@@ -53,6 +55,7 @@ class SettingsManager {
+             log.default("SettingsStore has no latestSettings: initializing empty StoredSettings.")
+             latestSettings = StoredSettings()
+         }
++        Self.readTherapyProfileFilesAgainIfStoredWithoutProfiles(settingsStore.latestSettings)
+ 
+         settingsStore.delegate = self
+ 
+@@ -109,13 +112,24 @@ class SettingsManager {
                  maximumBolus: latestSettings.maximumBolus,
                  suspendThreshold: latestSettings.suspendThreshold,
                  automaticDosingStrategy: latestSettings.automaticDosingStrategy,
@@ -1103,7 +1131,7 @@ index e3fdb60b..e371c6ba 100644
          let newNotificationSettings = notificationSettings ?? settingsStore.latestSettings?.notificationSettings
  
          return StoredSettings(date: Date(),
-@@ -140,7 +153,14 @@ class SettingsManager {
+@@ -140,7 +154,14 @@ class SettingsManager {
                                cgmDevice: deviceStatusProvider?.cgmManagerStatus?.device,
                                pumpDevice: deviceStatusProvider?.pumpManagerStatus?.device,
                                bloodGlucoseUnit: displayGlucosePreference?.unit,
@@ -1119,6 +1147,58 @@ index e3fdb60b..e371c6ba 100644
      }
  
      func storeSettings(newLoopSettings: LoopSettings? = nil, notificationSettings: NotificationSettings? = nil) {
+@@ -169,9 +190,12 @@ class SettingsManager {
+             log.default("Saving settings with no ISF schedule.")
+         }
+ 
+-        settingsStore.storeSettings(latestSettings) { error in
++        let stored = latestSettings
++        settingsStore.storeSettings(stored) { error in
+             if let error = error {
+                 self.log.error("Error storing settings: %{public}@", error.localizedDescription)
++            } else {
++                SettingsManager.noteStoredWithTherapyProfiles(stored)
+             }
+         }
+     }
+@@ -208,6 +232,37 @@ class SettingsManager {
+     }
+ }
+ 
++// MARK: - Settings stored by a build without profiles
++
++extension SettingsManager {
++    /// The fingerprint of every profile file whose profile is stored or was left out, by file name.
++    static let fileTherapyProfilesHandledKey = "com.loopkit.Loop.TherapyProfileFilesHandled"
++    /// True while the profile files are read again after a build without profiles stored the settings.
++    static let fileTherapyProfilesReadAgainKey = "com.loopkit.Loop.TherapyProfileFilesReadAgain"
++    private static let therapyProfilesStoredSettingsKey = "com.loopkit.Loop.TherapyProfilesStoredSettings"
++
++    /// Remembers `settings` as the settings this build stored last.
++    static func noteStoredWithTherapyProfiles(_ settings: StoredSettings, defaults: UserDefaults = .standard) {
++        defaults.set(settings.syncIdentifier.uuidString, forKey: therapyProfilesStoredSettingsKey)
++    }
++
++    /// Has every profile file read again when `latest`, the stored settings found at launch, hold no profiles and
++    /// are not the settings a build with profiles stored last: a build without profiles stores settings that hold
++    /// none.
++    static func readTherapyProfileFilesAgainIfStoredWithoutProfiles(_ latest: StoredSettings?, defaults: UserDefaults = .standard) {
++        guard let latest,
++              let stored = defaults.string(forKey: therapyProfilesStoredSettingsKey),
++              stored != latest.syncIdentifier.uuidString,
++              latest.therapyProfiles.isEmpty,
++              latest.activeProfileName == nil
++        else {
++            return
++        }
++        defaults.removeObject(forKey: fileTherapyProfilesHandledKey)
++        defaults.set(true, forKey: fileTherapyProfilesReadAgainKey)
++    }
++}
++
+ // MARK: - SettingsStoreDelegate
+ extension SettingsManager: SettingsStoreDelegate {
+     func settingsStoreHasUpdatedSettingsData(_ settingsStore: SettingsStore) {
 diff --git a/Loop/Loop/View Controllers/StatusTableViewController.swift b/Loop/Loop/View Controllers/StatusTableViewController.swift
 index c59acb5a..1aa0d47c 100644
 --- a/Loop/Loop/View Controllers/StatusTableViewController.swift	
