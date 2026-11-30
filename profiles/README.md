@@ -29,12 +29,17 @@ The earlier version saved profiles as files on the phone, in `Documents/LoopProf
 
 ## Going back to an earlier build
 
-A Loop build without this version of Profiles, such as an older TestFlight build with the earlier customization or Loop without customizations, saves Loop's settings without the profiles every time it starts. After one start of such a build, the profiles and the scheduled switches of the new version are gone from Loop's settings. Loop keeps dosing with the therapy settings that were active, and those are not changed.
+A Loop build without this version of Profiles, such as an older TestFlight build with the earlier customization or Loop without customizations, saves Loop's settings without the profiles every time it starts. While it runs, Loop doses with the therapy settings that were active, and those are not changed. The earlier customization still finds its profile files and shows the profiles as they were when you updated.
 
-- The earlier customization still finds its profile files and shows the profiles as they were when you updated.
-- When the new version runs again, it reads the files again and shows a "Profiles Restored" alert naming the profiles. They hold the values in the files, including changes made with the earlier customization.
-- Profiles you created or changed only in the new version are not restored, a profile you deleted in the new version comes back if its file exists, and scheduled switches have to be set up again. No profile switches on a schedule until you do.
-- Review each profile on the Profiles screen before you activate it, and talk to your care team if you are unsure which settings to use.
+When the new version runs again, it gets the profiles back from Loop's settings history and shows a "Profiles Restored" alert. Loop keeps that history for 90 days.
+
+- If the therapy settings did not change in the other build, everything comes back as it was: every profile, the active profile and the scheduled switches. Profiles you deleted stay deleted. Scheduled starts that passed while the other build ran are not made up; the next start runs as planned.
+- If the therapy settings changed in the other build, for example because you loaded a profile with the earlier customization or edited a setting, Loop keeps the current settings. A restored profile that holds the same values becomes the active profile. Otherwise they are kept as Default, which becomes active, and the earlier Default is kept as "Saved Default". All scheduled switches come back paused, and nothing switches on a schedule until you resume them.
+- Profiles you created with the earlier customization while it ran are copied from their files as on the first update. A file whose profile has the name of a restored profile with other values is not copied, and Loop names it in an alert.
+- If the new version last ran more than 90 days ago, its profiles and scheduled switches are no longer in the history. Loop then reads the earlier customization's files again and names those profiles in the alert; profiles created only in the new version and scheduled switches have to be set up again.
+- If you deleted every profile except Default in the new version before going back, nothing is restored.
+
+Review each profile on the Profiles screen before you activate it, and talk to your care team if you are unsure which settings to use.
 
 If you remove this customization, Loop keeps dosing with the settings of the profile that was active. The other profiles are no longer in Loop's settings after its first start, and the profile files of the earlier customization stay on the phone.
 

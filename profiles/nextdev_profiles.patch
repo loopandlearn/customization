@@ -634,7 +634,7 @@ index 4728ea95..86753ee4 100644
  extension DeviceDataManager: BolusStateProvider {
      var bolusState: LoopKit.PumpManagerStatus.BolusState? {
 diff --git a/Loop/Loop/Managers/LoopAppManager.swift b/Loop/Loop/Managers/LoopAppManager.swift
-index 8b12cac3..71fdf83d 100644
+index 8b12cac3..fa194be4 100644
 --- a/Loop/Loop/Managers/LoopAppManager.swift
 +++ b/Loop/Loop/Managers/LoopAppManager.swift
 @@ -408,6 +408,7 @@ class LoopAppManager: NSObject {
@@ -645,25 +645,27 @@ index 8b12cac3..71fdf83d 100644
  
          let criticalEventLogs: [CriticalEventLog] = [settingsManager.settingsStore!, glucoseStore, carbStore, dosingDecisionStore, doseStore, temporaryPresetsManager.presetHistory, deviceDataManager.deviceLog, alertManager.alertStore]
          criticalEventLogExportManager = CriticalEventLogExportManager(logs: criticalEventLogs,
-@@ -540,6 +541,8 @@ class LoopAppManager: NSObject {
+@@ -540,6 +541,9 @@ class LoopAppManager: NSObject {
      }
  
      private func loopCycleDidComplete() async {
++        await settingsManager.restoreTherapyProfilesIfNeeded(alertIssuer: alertManager)
 +        settingsManager.importFileTherapyProfilesIfNeeded(alertIssuer: alertManager)
 +        await deviceDataManager.runDueScheduledProfileSwitch()
          DispatchQueue.main.asyncAfter(deadline: .now() + 5) {
              self.widgetLog.default("Refreshing widget. Reason: Loop completed")
              WidgetCenter.shared.reloadAllTimelines()
-@@ -683,6 +686,8 @@ class LoopAppManager: NSObject {
+@@ -683,6 +687,9 @@ class LoopAppManager: NSObject {
          ], animated: true)
  
          await deviceDataManager.refreshDeviceData()
++        await settingsManager.restoreTherapyProfilesIfNeeded(alertIssuer: alertManager)
 +        settingsManager.importFileTherapyProfilesIfNeeded(alertIssuer: alertManager)
 +        await deviceDataManager.runDueScheduledProfileSwitch()
  
          handleRemoteNotificationFromLaunchOptions()
  
-@@ -971,7 +976,10 @@ extension LoopAppManager: UNUserNotificationCenterDelegate {
+@@ -971,7 +978,10 @@ extension LoopAppManager: UNUserNotificationCenterDelegate {
               LoopNotificationCategory.remoteBolusFailure.rawValue,
               LoopNotificationCategory.remoteCarbs.rawValue,
               LoopNotificationCategory.remoteCarbsFailure.rawValue,
@@ -823,7 +825,7 @@ index 847d1700..e92294f0 100644
 +    }
 +}
 diff --git a/Loop/Loop/Managers/SettingsManager.swift b/Loop/Loop/Managers/SettingsManager.swift
-index caab4dff..68e68bdf 100644
+index caab4dff..55613a49 100644
 --- a/Loop/Loop/Managers/SettingsManager.swift
 +++ b/Loop/Loop/Managers/SettingsManager.swift
 @@ -20,6 +20,8 @@ import os.log
@@ -849,7 +851,7 @@ index caab4dff..68e68bdf 100644
  
      var alertMuter: AlertMuter
  
-@@ -42,6 +49,14 @@ class SettingsManager {
+@@ -42,6 +49,17 @@ class SettingsManager {
  
      private var remoteNotificationRegistrationResult: Swift.Result<Data,Error>?
  
@@ -858,21 +860,24 @@ index caab4dff..68e68bdf 100644
 +    /// True once every profile file is handled; the files change only while another build runs.
 +    @ObservationIgnored private var fileTherapyProfilesSettled = false
 +
++    /// True while the profiles of earlier stored settings are restored.
++    @ObservationIgnored private var isRestoringTherapyProfiles = false
++
 +    /// The fingerprints of the profile files imported since launch, by file name, until settings stored after `date` hold them.
 +    @ObservationIgnored private var fileTherapyProfilesImported: (date: Date, fingerprints: [String: String])?
 +
      private var cancellables: Set<AnyCancellable> = []
  
      private let log = OSLog(category: "SettingsManager")
-@@ -69,6 +84,7 @@ class SettingsManager {
+@@ -69,6 +87,7 @@ class SettingsManager {
              log.default("SettingsStore has no settings: initializing empty StoredSettings.")
              storedSettings = StoredSettings(automaticDosingStrategy: .automaticBolus)
          }
-+        Self.readTherapyProfileFilesAgainIfStoredWithoutProfiles(settingsStore?.latestSettings)
++        Self.noteIfStoredWithoutTherapyProfiles(settingsStore?.latestSettings)
  
          dosingEnabled = settings.dosingEnabled
  
-@@ -114,13 +130,21 @@ class SettingsManager {
+@@ -114,13 +133,21 @@ class SettingsManager {
                  maximumBolus: settings.maximumBolus,
                  suspendThreshold: settings.suspendThreshold,
                  automaticDosingStrategy: settings.automaticDosingStrategy,
@@ -896,7 +901,7 @@ index caab4dff..68e68bdf 100644
          let newNotificationSettings = notificationSettings ?? settingsStore?.latestSettings?.notificationSettings
  
          return StoredSettings(date: Date(),
-@@ -142,7 +166,14 @@ class SettingsManager {
+@@ -142,7 +169,14 @@ class SettingsManager {
                                cgmDevice: deviceStatusProvider?.cgmManagerStatus?.device,
                                pumpDevice: deviceStatusProvider?.pumpManagerStatus?.device,
                                bloodGlucoseUnit: displayGlucosePreference?.unit,
@@ -912,7 +917,7 @@ index caab4dff..68e68bdf 100644
      }
  
      func storeSettings(newLoopSettings: LoopSettings? = nil, notificationSettings: NotificationSettings? = nil) {
-@@ -155,7 +186,7 @@ class SettingsManager {
+@@ -155,7 +189,7 @@ class SettingsManager {
  
          let mergedSettings = mergeSettings(newLoopSettings: newLoopSettings, notificationSettings: notificationSettings, deviceToken: deviceTokenStr)
  
@@ -921,7 +926,7 @@ index caab4dff..68e68bdf 100644
              // Skipping unchanged settings store
              return
          }
-@@ -167,13 +198,22 @@ class SettingsManager {
+@@ -167,13 +201,22 @@ class SettingsManager {
              return
          }
  
@@ -945,7 +950,7 @@ index caab4dff..68e68bdf 100644
              }
          }
      }
-@@ -193,6 +233,7 @@ class SettingsManager {
+@@ -193,6 +236,7 @@ class SettingsManager {
              settings.carbRatioSchedule?.timeZone = timeZone
              settings.insulinSensitivitySchedule?.timeZone = timeZone
              settings.glucoseTargetRangeSchedule?.timeZone = timeZone
@@ -953,7 +958,7 @@ index caab4dff..68e68bdf 100644
          }
      }
  
-@@ -313,7 +354,10 @@ extension SettingsManager {
+@@ -313,7 +357,10 @@ extension SettingsManager {
                  insulinSensitivitySchedule: settings.insulinSensitivitySchedule,
                  carbRatioSchedule: settings.carbRatioSchedule,
                  basalRateSchedule: settings.basalRateSchedule,
@@ -965,7 +970,7 @@ index caab4dff..68e68bdf 100644
              )
          }
  
-@@ -329,6 +373,15 @@ extension SettingsManager {
+@@ -329,6 +376,15 @@ extension SettingsManager {
                  settings.maximumBolus = newValue.maximumBolus
                  settings.maximumBasalRatePerHour = newValue.maximumBasalRatePerHour
                  settings.overridePresets = newValue.overridePresets ?? []
@@ -981,7 +986,7 @@ index caab4dff..68e68bdf 100644
              }
          }
      }
-@@ -407,6 +460,234 @@ extension SettingsManager: SettingsProvider {
+@@ -407,6 +463,367 @@ extension SettingsManager: SettingsProvider {
      }
  }
  
@@ -999,10 +1004,12 @@ index caab4dff..68e68bdf 100644
 +        defaults.set(settings.syncIdentifier.uuidString, forKey: therapyProfilesStoredSettingsKey)
 +    }
 +
-+    /// Has every profile file read again when `latest`, the stored settings found at launch, hold no profiles and
-+    /// are not the settings a build with profiles stored last: a build without profiles stores settings that hold
-+    /// none.
-+    static func readTherapyProfileFilesAgainIfStoredWithoutProfiles(_ latest: StoredSettings?, defaults: UserDefaults = .standard) {
++    /// The sync identifier of the settings a build with profiles stored last, while their profiles wait to be restored.
++    static let therapyProfilesRestorePendingKey = "com.loopkit.Loop.TherapyProfilesRestorePending"
++
++    /// Has the profiles of the settings a build with profiles stored last restored when `latest`, the stored settings
++    /// found at launch, hold no profiles and are other settings: a build without profiles stores settings that hold none.
++    static func noteIfStoredWithoutTherapyProfiles(_ latest: StoredSettings?, defaults: UserDefaults = .standard) {
 +        guard let latest,
 +              let stored = defaults.string(forKey: therapyProfilesStoredSettingsKey),
 +              stored != latest.syncIdentifier.uuidString,
@@ -1011,8 +1018,150 @@ index caab4dff..68e68bdf 100644
 +        else {
 +            return
 +        }
-+        defaults.removeObject(forKey: fileTherapyProfilesHandledKey)
-+        defaults.set(true, forKey: fileTherapyProfilesReadAgainKey)
++        defaults.set(stored, forKey: therapyProfilesRestorePendingKey)
++    }
++
++    /// Restores the profiles and scheduled switches of the settings this build stored last, after a build without
++    /// profiles stored settings that hold none. The settings store keeps settings for `LoopLocalCacheDurationDays`.
++    /// When those settings hold no profiles, nothing is restored. The active profile stays active when its values equal
++    /// the live settings. Otherwise the restored profile holding the live values becomes active, or else Default holds
++    /// the live settings and becomes active and the restored Default is kept as Saved Default; every scheduled switch
++    /// is then restored paused. When those settings are no longer stored, every profile file is read again.
++    func restoreTherapyProfilesIfNeeded(alertIssuer: AlertIssuer? = nil, defaults: UserDefaults = .standard) async {
++        guard let syncIdentifier = defaults.string(forKey: Self.therapyProfilesRestorePendingKey), !isRestoringTherapyProfiles, let settingsStore else {
++            return
++        }
++        guard loopSettings.liveTherapyProfile != nil else {
++            log.default("Stored profiles wait for therapy settings before they are restored")
++            return
++        }
++        isRestoringTherapyProfiles = true
++        defer { isRestoringTherapyProfiles = false }
++
++        let source: StoredSettings?
++        do {
++            source = try await Self.storedSettings(settingsStore, syncIdentifier: syncIdentifier)
++        } catch {
++            log.error("Stored profiles not restored: %{public}@", String(describing: error))
++            return
++        }
++        defaults.removeObject(forKey: Self.therapyProfilesRestorePendingKey)
++
++        guard let live = loopSettings.liveTherapyProfile, loopSettings.therapyProfiles.isEmpty, loopSettings.activeProfileName == nil else {
++            log.default("Profiles are stored again; earlier stored profiles are not restored")
++            return
++        }
++        guard let source else {
++            log.default("The settings stored last with profiles are no longer kept; the profile files are read again")
++            defaults.removeObject(forKey: Self.fileTherapyProfilesHandledKey)
++            defaults.set(true, forKey: Self.fileTherapyProfilesReadAgainKey)
++            fileTherapyProfilesSettled = false
++            return
++        }
++        guard !source.therapyProfiles.isEmpty || source.activeProfileName != nil,
++              let sourceLive = TherapyProfile(name: TherapyProfiles.activeName(source.activeProfileName),
++                                              glucoseTargetRangeSchedule: source.glucoseTargetRangeSchedule,
++                                              carbRatioSchedule: source.carbRatioSchedule,
++                                              basalRateSchedule: source.basalRateSchedule,
++                                              insulinSensitivitySchedule: source.insulinSensitivitySchedule)
++        else {
++            log.default("The settings stored last held no profiles; nothing is restored")
++            return
++        }
++
++        var profiles = TherapyProfiles.resolved(source.therapyProfiles, activeProfileName: source.activeProfileName, live: sourceLive)
++        profiles = profiles.map { $0.withTimeZone(live.basalRateSchedule.timeZone) }
++        var activeProfileName = source.activeProfileName
++        var switches = source.scheduledSwitches
++        var trigger = source.activeProfileSwitchTrigger
++        let unchanged = sourceLive.hasSameValues(as: live)
++        var note: String
++        if unchanged {
++            note = String(format: "%1$@ is the active profile.", TherapyProfiles.activeName(activeProfileName))
++            if !switches.isEmpty {
++                note += " Scheduled switches run again from now on; starts that passed while that version ran are not made up."
++            }
++        } else {
++            switches = switches.map { entry in
++                var entry = entry
++                entry.paused = true
++                return entry
++            }
++            trigger = nil
++            if let match = profiles.first(where: { !$0.isDefault && $0.hasSameValues(as: live) }) {
++                activeProfileName = match.name
++                note = String(format: "The therapy settings changed while that version ran. They equal %1$@, which is the active profile.", match.name)
++            } else {
++                activeProfileName = nil
++                note = "The therapy settings changed while that version ran. They are kept as Default, which is the active profile."
++                if let index = profiles.firstIndex(where: \.isDefault) {
++                    var savedDefault = profiles[index]
++                    var liveDefault = live
++                    liveDefault.name = TherapyProfile.defaultName
++                    profiles[index] = liveDefault
++                    if !savedDefault.hasSameValues(as: live) {
++                        if profiles.count < TherapyProfileValidator.maximumProfileCount {
++                            var name = "Saved Default"
++                            var number = 2
++                            while profiles.contains(where: { $0.name.caseInsensitiveCompare(name) == .orderedSame }) {
++                                name = "Saved Default \(number)"
++                                number += 1
++                            }
++                            savedDefault.name = name
++                            profiles.append(savedDefault)
++                            note += String(format: " The Default from before is kept as %1$@.", name)
++                        } else {
++                            note += String(format: " The Default from before is not kept, because Loop keeps at most %1$d profiles.", TherapyProfileValidator.maximumProfileCount)
++                        }
++                    }
++                }
++            }
++            if !switches.isEmpty {
++                note += " All scheduled switches are paused."
++            }
++            note += " Review each profile in Settings > Profiles before you activate it" + (switches.isEmpty ? "." : ", and resume the scheduled switches you use.")
++        }
++
++        let names = profiles.filter { !$0.isDefault }.map(\.name)
++        let storedDate = DateFormatter.localizedString(from: source.date, dateStyle: .medium, timeStyle: .short)
++        let body = String(format: "A version of Loop without profiles has run on this phone, and Loop's settings held no profiles after it. The profiles and scheduled switches Loop stored on %1$@ are restored:\n\n%2$@\n\n%3$@", storedDate, names.joined(separator: "\n"), note)
++        log.default("Restoring %d profiles and %d scheduled switches stored at %{public}@, active: %{public}@", profiles.count, switches.count, String(describing: source.date), TherapyProfiles.activeName(activeProfileName))
++        mutateLoopSettings { settings in
++            settings.therapyProfiles = profiles
++            settings.activeProfileName = activeProfileName
++            settings.scheduledSwitches = switches
++            settings.scheduledSwitchesSettledAt = Date()
++            settings.activeProfileSwitchTrigger = trigger
++        }
++        issueTherapyProfileAlert(alertIssuer, title: "Profiles Restored", body: body, alertIdentifier: "storedSettingsRestored")
++    }
++
++    /// The stored settings with `syncIdentifier`, searched newest first a page at a time off the main actor.
++    private static func storedSettings(_ store: SettingsStore, syncIdentifier: String) async throws -> StoredSettings? {
++        let pageSize = 50
++        var end: Date?
++        while true {
++            let pageEnd = end
++            let page = try await Task.detached { try await store.getStoredSettings(end: pageEnd, limit: pageSize) }.value
++            if let match = page.first(where: { $0.syncIdentifier.uuidString == syncIdentifier }) {
++                return match
++            }
++            guard page.count == pageSize, let last = page.last else {
++                return nil
++            }
++            end = last.date.addingTimeInterval(-0.001)
++        }
++    }
++
++    func issueTherapyProfileAlert(_ alertIssuer: AlertIssuer?, title: String, body: String, alertIdentifier: String) {
++        let content = Alert.Content(title: title, body: body, acknowledgeActionButtonLabel: "OK")
++        let alert = Alert(identifier: Alert.Identifier(managerIdentifier: "TherapyProfiles", alertIdentifier: alertIdentifier),
++                          foregroundContent: content,
++                          backgroundContent: content,
++                          trigger: .immediate)
++        Task {
++            await alertIssuer?.issueAlert(alert)
++        }
 +    }
 +}
 +
@@ -1051,7 +1200,7 @@ index caab4dff..68e68bdf 100644
 +    /// one alert and left out. The saved active profile becomes active only when its values equal the live settings.
 +    /// After a build without profiles stored the settings, every file is read again and an alert says so.
 +    func importFileTherapyProfilesIfNeeded(alertIssuer: AlertIssuer? = nil, defaults: UserDefaults = .standard) {
-+        guard !fileTherapyProfilesSettled else {
++        guard !fileTherapyProfilesSettled, defaults.string(forKey: Self.therapyProfilesRestorePendingKey) == nil else {
 +            return
 +        }
 +        let files = ((try? FileManager.default.contentsOfDirectory(at: Self.fileTherapyProfileDirectory, includingPropertiesForKeys: nil)) ?? [])
@@ -1113,17 +1262,6 @@ index caab4dff..68e68bdf 100644
 +            return
 +        }
 +
-+        func issue(title: String, body: String, alertIdentifier: String) {
-+            let content = Alert.Content(title: title, body: body, acknowledgeActionButtonLabel: "OK")
-+            let alert = Alert(identifier: Alert.Identifier(managerIdentifier: "TherapyProfiles", alertIdentifier: alertIdentifier),
-+                              foregroundContent: content,
-+                              backgroundContent: content,
-+                              trigger: .immediate)
-+            Task {
-+                await alertIssuer?.issueAlert(alert)
-+            }
-+        }
-+
 +        var profiles = TherapyProfiles.resolved(loopSettings.therapyProfiles, activeProfileName: loopSettings.activeProfileName, live: live)
 +        var imported: [String] = []
 +        var importedFingerprints: [String: String] = [:]
@@ -1158,7 +1296,7 @@ index caab4dff..68e68bdf 100644
 +        if !leftOut.isEmpty {
 +            defaults.set(handled, forKey: SettingsManager.fileTherapyProfilesHandledKey)
 +            let body = String(format: "These profiles saved by the earlier version of Profiles were not copied into Loop's settings, because Loop keeps at most %1$d profiles, or the name can not be used or is already taken. Their files are kept on this phone, in Loop's LoopProfile folder:\n\n%2$@", TherapyProfileValidator.maximumProfileCount, leftOut.joined(separator: "\n"))
-+            issue(title: "Profiles Not Moved", body: body, alertIdentifier: "fileImport")
++            issueTherapyProfileAlert(alertIssuer, title: "Profiles Not Moved", body: body, alertIdentifier: "fileImport")
 +        }
 +        guard !imported.isEmpty else {
 +            return
@@ -1178,7 +1316,7 @@ index caab4dff..68e68bdf 100644
 +        if defaults.bool(forKey: SettingsManager.fileTherapyProfilesReadAgainKey) {
 +            defaults.removeObject(forKey: SettingsManager.fileTherapyProfilesReadAgainKey)
 +            let body = String(format: "A version of Loop without these profiles has run on this phone, and Loop's settings held no profiles after it. The profiles saved by the earlier version of Profiles were read again from its files:\n\n%1$@\n\nProfiles created, changed or deleted in Settings > Profiles, and all scheduled switches, are not included. Review each profile in Settings > Profiles before you activate it, and set up scheduled switches again if you use them.", imported.joined(separator: "\n"))
-+            issue(title: "Profiles Restored", body: body, alertIdentifier: "fileImportReadAgain")
++            issueTherapyProfileAlert(alertIssuer, title: "Profiles Restored", body: body, alertIdentifier: "fileImportReadAgain")
 +        }
 +
 +        log.default("Importing %d profiles saved as files, active: %{public}@", imported.count, TherapyProfiles.activeName(activeProfileName))
