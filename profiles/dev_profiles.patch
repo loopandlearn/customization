@@ -1,6 +1,6 @@
 Submodule Loop contains modified content
 diff --git a/Loop/Loop/Managers/DeviceDataManager.swift b/Loop/Loop/Managers/DeviceDataManager.swift
-index cabca1e6..2b37fd7e 100644
+index cabca1e6..1f822eb2 100644
 --- a/Loop/Loop/Managers/DeviceDataManager.swift
 +++ b/Loop/Loop/Managers/DeviceDataManager.swift
 @@ -149,6 +149,24 @@ final class DeviceDataManager {
@@ -159,7 +159,7 @@ index cabca1e6..2b37fd7e 100644
      }
      
      func pumpSupportedIncrements() -> PumpSupportedIncrements? {
-@@ -1789,8 +1885,864 @@ extension DeviceDataManager: DeviceSupportDelegate {
+@@ -1789,8 +1885,866 @@ extension DeviceDataManager: DeviceSupportDelegate {
      }
  }
  
@@ -980,16 +980,18 @@ index cabca1e6..2b37fd7e 100644
 +    private static func storedSettings(_ store: SettingsStore, syncIdentifier: String) async throws -> StoredSettings? {
 +        let pageSize = 50
 +        var end: Date?
++        var seen: Set<UUID> = []
 +        while true {
 +            let pageEnd = end
 +            let page = try await Task.detached { try await store.getStoredSettings(end: pageEnd, limit: pageSize) }.value
 +            if let match = page.first(where: { $0.syncIdentifier.uuidString == syncIdentifier }) {
 +                return match
 +            }
-+            guard page.count == pageSize, let last = page.last else {
++            let unseen = page.filter { seen.insert($0.syncIdentifier).inserted }
++            guard page.count == pageSize, !unseen.isEmpty, let last = page.last else {
 +                return nil
 +            }
-+            end = last.date.addingTimeInterval(-0.001)
++            end = last.date
 +        }
 +    }
 +
@@ -1221,7 +1223,7 @@ index 3fb788f9..f04d200b 100644
 +    }
 +}
 diff --git a/Loop/Loop/Managers/SettingsManager.swift b/Loop/Loop/Managers/SettingsManager.swift
-index e3fdb60b..e365f71f 100644
+index e3fdb60b..9e44a1d0 100644
 --- a/Loop/Loop/Managers/SettingsManager.swift
 +++ b/Loop/Loop/Managers/SettingsManager.swift
 @@ -20,6 +20,8 @@ import os.log
@@ -1298,7 +1300,7 @@ index e3fdb60b..e365f71f 100644
              }
          }
      }
-@@ -208,6 +232,38 @@ class SettingsManager {
+@@ -208,6 +232,39 @@ class SettingsManager {
      }
  }
  
@@ -1326,7 +1328,8 @@ index e3fdb60b..e365f71f 100644
 +              let stored = defaults.string(forKey: therapyProfilesStoredSettingsKey),
 +              stored != latest.syncIdentifier.uuidString,
 +              latest.therapyProfiles.isEmpty,
-+              latest.activeProfileName == nil
++              latest.activeProfileName == nil,
++              defaults.string(forKey: therapyProfilesRestorePendingKey) == nil
 +        else {
 +            return
 +        }
@@ -1338,7 +1341,7 @@ index e3fdb60b..e365f71f 100644
  extension SettingsManager: SettingsStoreDelegate {
      func settingsStoreHasUpdatedSettingsData(_ settingsStore: SettingsStore) {
 diff --git a/Loop/Loop/View Controllers/StatusTableViewController.swift b/Loop/Loop/View Controllers/StatusTableViewController.swift
-index c59acb5a..af1f7130 100644
+index c59acb5a..d718ca83 100644
 --- a/Loop/Loop/View Controllers/StatusTableViewController.swift	
 +++ b/Loop/Loop/View Controllers/StatusTableViewController.swift	
 @@ -392,6 +392,41 @@ final class StatusTableViewController: LoopChartsTableViewController {
@@ -1352,10 +1355,10 @@ index c59acb5a..af1f7130 100644
 +        var accessibilityLabel: String
 +    }
 +
-+    /// The profile row, once profiles other than Default exist.
++    /// The profile row, while a profile other than Default is active.
 +    private var activeProfileRow: ActiveProfileRow? {
 +        let loopSettings = deviceManager.loopManager.settings
-+        guard !landscapeMode, loopSettings.therapyProfiles.count > 1 || loopSettings.activeProfileName != nil else {
++        guard !landscapeMode, TherapyProfiles.activeName(loopSettings.activeProfileName) != TherapyProfile.defaultName else {
 +            return nil
 +        }
 +        let name = TherapyProfiles.activeName(loopSettings.activeProfileName)

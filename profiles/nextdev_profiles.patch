@@ -825,7 +825,7 @@ index 847d1700..e92294f0 100644
 +    }
 +}
 diff --git a/Loop/Loop/Managers/SettingsManager.swift b/Loop/Loop/Managers/SettingsManager.swift
-index caab4dff..55613a49 100644
+index caab4dff..2c433094 100644
 --- a/Loop/Loop/Managers/SettingsManager.swift
 +++ b/Loop/Loop/Managers/SettingsManager.swift
 @@ -20,6 +20,8 @@ import os.log
@@ -986,7 +986,7 @@ index caab4dff..55613a49 100644
              }
          }
      }
-@@ -407,6 +463,367 @@ extension SettingsManager: SettingsProvider {
+@@ -407,6 +463,370 @@ extension SettingsManager: SettingsProvider {
      }
  }
  
@@ -1014,7 +1014,8 @@ index caab4dff..55613a49 100644
 +              let stored = defaults.string(forKey: therapyProfilesStoredSettingsKey),
 +              stored != latest.syncIdentifier.uuidString,
 +              latest.therapyProfiles.isEmpty,
-+              latest.activeProfileName == nil
++              latest.activeProfileName == nil,
++              defaults.string(forKey: therapyProfilesRestorePendingKey) == nil
 +        else {
 +            return
 +        }
@@ -1140,16 +1141,18 @@ index caab4dff..55613a49 100644
 +    private static func storedSettings(_ store: SettingsStore, syncIdentifier: String) async throws -> StoredSettings? {
 +        let pageSize = 50
 +        var end: Date?
++        var seen: Set<UUID> = []
 +        while true {
 +            let pageEnd = end
 +            let page = try await Task.detached { try await store.getStoredSettings(end: pageEnd, limit: pageSize) }.value
 +            if let match = page.first(where: { $0.syncIdentifier.uuidString == syncIdentifier }) {
 +                return match
 +            }
-+            guard page.count == pageSize, let last = page.last else {
++            let unseen = page.filter { seen.insert($0.syncIdentifier).inserted }
++            guard page.count == pageSize, !unseen.isEmpty, let last = page.last else {
 +                return nil
 +            }
-+            end = last.date.addingTimeInterval(-0.001)
++            end = last.date
 +        }
 +    }
 +
@@ -1438,7 +1441,7 @@ index af71fa67..2163d365 100644
          if !sameRanges(a.preMealTargetRange.map { [$0] }, b.preMealTargetRange.map { [$0] }) {
              items.append(.therapySetting(.preMealCorrectionRangeOverride))
 diff --git a/Loop/Loop/View Controllers/StatusTableViewController.swift b/Loop/Loop/View Controllers/StatusTableViewController.swift
-index 9991db64..83fa72fa 100644
+index 9991db64..f337cfd1 100644
 --- a/Loop/Loop/View Controllers/StatusTableViewController.swift	
 +++ b/Loop/Loop/View Controllers/StatusTableViewController.swift	
 @@ -412,6 +412,41 @@ final class StatusTableViewController: LoopChartsTableViewController {
@@ -1452,10 +1455,10 @@ index 9991db64..83fa72fa 100644
 +        var accessibilityLabel: String
 +    }
 +
-+    /// The profile row, once profiles other than Default exist.
++    /// The profile row, while a profile other than Default is active.
 +    private var activeProfileRow: ActiveProfileRow? {
 +        let loopSettings = settingsManager.loopSettings
-+        guard !landscapeMode, loopSettings.therapyProfiles.count > 1 || loopSettings.activeProfileName != nil else {
++        guard !landscapeMode, TherapyProfiles.activeName(loopSettings.activeProfileName) != TherapyProfile.defaultName else {
 +            return nil
 +        }
 +        let name = TherapyProfiles.activeName(loopSettings.activeProfileName)

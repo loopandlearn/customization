@@ -8,7 +8,7 @@ This is not medical advice. Switching a profile changes the settings Loop doses 
 
 ## What it does
 
-- Settings → Profiles lists the profiles. Default always exists. The active profile has a checkmark, and once you have more than one profile the status screen shows its name in a row under the top status area. Tap that row to open Profiles.
+- Settings → Profiles lists the profiles. Default always exists. The active profile has a checkmark, and while a profile other than Default is active the status screen shows its name in a row under the top status area. Tap that row to open Profiles. While Default is active the status screen looks as it does without profiles.
 - Use + to create a profile from the active profile's settings. Tap a profile to review it, edit its settings with the usual Therapy Settings editors, activate, rename or delete it. Press and hold to reorder.
 - Editing Therapy Settings edits the active profile, and the editors say which profile that is.
 - A switch first checks the profile against the guardrails and the pump's supported basal rates, then writes the basal schedule to the pump, and only then changes the settings. If any step fails, nothing changes. A switch is refused while insulin delivery is suspended.
