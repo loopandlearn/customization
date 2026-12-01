@@ -1441,17 +1441,16 @@ index af71fa67..2163d365 100644
          if !sameRanges(a.preMealTargetRange.map { [$0] }, b.preMealTargetRange.map { [$0] }) {
              items.append(.therapySetting(.preMealCorrectionRangeOverride))
 diff --git a/Loop/Loop/View Controllers/StatusTableViewController.swift b/Loop/Loop/View Controllers/StatusTableViewController.swift
-index 9991db64..f337cfd1 100644
+index 9991db64..4ec07c02 100644
 --- a/Loop/Loop/View Controllers/StatusTableViewController.swift	
 +++ b/Loop/Loop/View Controllers/StatusTableViewController.swift	
-@@ -412,6 +412,41 @@ final class StatusTableViewController: LoopChartsTableViewController {
+@@ -412,6 +412,40 @@ final class StatusTableViewController: LoopChartsTableViewController {
          return max(0, window.edgeInsets(for: .safeArea(cornerAdaptation: .vertical)).top - window.safeAreaInsets.top)
      }
  
 +    /// The status screen's profile row: the active profile's name, and until when it stays active.
 +    private struct ActiveProfileRow: Equatable {
 +        var name: String
-+        var startsPaused: Bool
 +        var accessibilityLabel: String
 +    }
 +
@@ -1467,7 +1466,7 @@ index 9991db64..f337cfd1 100644
 +        let pausedCount = scheduledSwitches.filter(\.paused).count
 +        if !scheduledSwitches.isEmpty, pausedCount == scheduledSwitches.count {
 +            label += " · " + NSLocalizedString("all starts paused", comment: "Status screen: every scheduled profile start is paused")
-+            return ActiveProfileRow(name: name, startsPaused: true, accessibilityLabel: label)
++            return ActiveProfileRow(name: name, accessibilityLabel: label)
 +        }
 +        if let next = deviceManager.nextScheduledProfileSwitch(after: loopSettings.scheduledSwitchesSettledAt ?? Date()) {
 +            label += " · " + String(format: NSLocalizedString("until %1$@ starts %2$@ %3$@", comment: "Status screen: the next scheduled profile start (1: profile name, 2: short weekday, 3: time)"),
@@ -1478,7 +1477,7 @@ index 9991db64..f337cfd1 100644
 +        } else if pausedCount > 1 {
 +            label += " · " + String(format: NSLocalizedString("%1$d starts paused", comment: "Status screen: scheduled profile starts are paused (1: number of paused starts)"), pausedCount)
 +        }
-+        return ActiveProfileRow(name: name, startsPaused: pausedCount > 0, accessibilityLabel: label)
++        return ActiveProfileRow(name: name, accessibilityLabel: label)
 +    }
 +
 +    private var displayedActiveProfileRow: ActiveProfileRow?
@@ -1486,7 +1485,7 @@ index 9991db64..f337cfd1 100644
      private var shouldShowStatus: Bool {
          return !landscapeMode && statusRowMode.hasRow
      }
-@@ -718,6 +753,7 @@ final class StatusTableViewController: LoopChartsTableViewController {
+@@ -718,6 +752,7 @@ final class StatusTableViewController: LoopChartsTableViewController {
          case presets
          case alertWarning
          case hud
@@ -1494,7 +1493,7 @@ index 9991db64..f337cfd1 100644
          case status
          case charts
      }
-@@ -870,6 +906,9 @@ final class StatusTableViewController: LoopChartsTableViewController {
+@@ -870,6 +905,9 @@ final class StatusTableViewController: LoopChartsTableViewController {
              landscapeMode = traitCollection.verticalSizeClass == .compact
          }
  
@@ -1504,7 +1503,7 @@ index 9991db64..f337cfd1 100644
          let presetsIsVisible = self.shouldShowPresets
          let hudIsVisible = self.shouldShowHUD
          let statusIsVisible = self.shouldShowStatus
-@@ -899,6 +938,18 @@ final class StatusTableViewController: LoopChartsTableViewController {
+@@ -899,6 +937,18 @@ final class StatusTableViewController: LoopChartsTableViewController {
              break
          }
  
@@ -1523,7 +1522,7 @@ index 9991db64..f337cfd1 100644
          let statusIndexPath = IndexPath(row: StatusRow.status.rawValue, section: Section.status.rawValue)
  
          switch (statusWasVisible, statusIsVisible) {
-@@ -979,6 +1030,8 @@ final class StatusTableViewController: LoopChartsTableViewController {
+@@ -979,6 +1029,8 @@ final class StatusTableViewController: LoopChartsTableViewController {
              return shouldShowBannerWarning ? 1 : 0
          case .hud:
              return shouldShowHUD ? 1 : 0
@@ -1532,7 +1531,7 @@ index 9991db64..f337cfd1 100644
          case .charts:
              return ChartRow.allCases.count
          case .status:
-@@ -1067,6 +1120,33 @@ final class StatusTableViewController: LoopChartsTableViewController {
+@@ -1067,6 +1119,30 @@ final class StatusTableViewController: LoopChartsTableViewController {
              hudView = cell.hudView
              cell.hudView.loopCompletionHUD.loopStatusColors = .loopStatus
  
@@ -1546,9 +1545,6 @@ index 9991db64..f337cfd1 100644
 +                        Text(row.name)
 +                            .multilineTextAlignment(.center)
 +                            .fixedSize(horizontal: false, vertical: true)
-+                        if row.startsPaused {
-+                            Image(systemName: "pause.circle")
-+                        }
 +                    }
 +                    .font(.caption.weight(.semibold))
 +                    .foregroundStyle(.primary)
@@ -1566,7 +1562,7 @@ index 9991db64..f337cfd1 100644
              return cell
          case .charts:
              let cell = tableView.dequeueReusableCell(withIdentifier: ChartTableViewCell.className, for: indexPath) as! ChartTableViewCell
-@@ -1274,7 +1354,7 @@ final class StatusTableViewController: LoopChartsTableViewController {
+@@ -1274,7 +1350,7 @@ final class StatusTableViewController: LoopChartsTableViewController {
                      cell.setSubtitleLabel(label: nil)
                  }
              }
@@ -1575,7 +1571,7 @@ index 9991db64..f337cfd1 100644
              break
          }
      }
-@@ -1299,7 +1379,7 @@ final class StatusTableViewController: LoopChartsTableViewController {
+@@ -1299,7 +1375,7 @@ final class StatusTableViewController: LoopChartsTableViewController {
              }
          case .alertWarning:
              return UITableView.automaticDimension
@@ -1584,7 +1580,7 @@ index 9991db64..f337cfd1 100644
              return UITableView.automaticDimension
          }
      }
-@@ -1318,6 +1398,9 @@ final class StatusTableViewController: LoopChartsTableViewController {
+@@ -1318,6 +1394,9 @@ final class StatusTableViewController: LoopChartsTableViewController {
              }
          case .hud:
              break
@@ -1594,7 +1590,7 @@ index 9991db64..f337cfd1 100644
          case .status:
              switch StatusRow(rawValue: indexPath.row)! {
              case .status:
-@@ -1707,6 +1790,18 @@ final class StatusTableViewController: LoopChartsTableViewController {
+@@ -1707,6 +1786,18 @@ final class StatusTableViewController: LoopChartsTableViewController {
          present(hostingController, animated: true)
      }
  
