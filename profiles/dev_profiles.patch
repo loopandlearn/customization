@@ -1,6 +1,6 @@
 Submodule Loop contains modified content
 diff --git a/Loop/Loop/Managers/DeviceDataManager.swift b/Loop/Loop/Managers/DeviceDataManager.swift
-index cabca1e6..1f822eb2 100644
+index cabca1e6..9583f6a3 100644
 --- a/Loop/Loop/Managers/DeviceDataManager.swift
 +++ b/Loop/Loop/Managers/DeviceDataManager.swift
 @@ -149,6 +149,24 @@ final class DeviceDataManager {
@@ -159,7 +159,7 @@ index cabca1e6..1f822eb2 100644
      }
      
      func pumpSupportedIncrements() -> PumpSupportedIncrements? {
-@@ -1789,8 +1885,866 @@ extension DeviceDataManager: DeviceSupportDelegate {
+@@ -1789,8 +1885,872 @@ extension DeviceDataManager: DeviceSupportDelegate {
      }
  }
  
@@ -232,16 +232,20 @@ index cabca1e6..1f822eb2 100644
 +    }
 +
 +    func activateTherapyProfile(named name: String, expectedFingerprint: String?, trigger: TherapyProfileSwitchTrigger) async throws {
++        try await activateTherapyProfile(named: name, expectedFingerprint: expectedFingerprint, trigger: trigger, requester: nil)
++    }
++
++    func activateTherapyProfile(named name: String, expectedFingerprint: String?, trigger: TherapyProfileSwitchTrigger, requester: String?) async throws {
 +        let now = Date()
 +        try await loggingFailure("Activating therapy profile \(name) (\(trigger.rawValue))") {
-+            try await self.activateTherapyProfile(named: name, expectedFingerprint: expectedFingerprint, trigger: trigger, at: now)
++            try await self.activateTherapyProfile(named: name, expectedFingerprint: expectedFingerprint, trigger: trigger, requester: requester, at: now)
 +        }
 +        await armScheduledProfileSwitchAlert(now: now)
 +    }
 +
 +    /// Validates, writes the basal schedule to the pump, then sets the four schedules, the active name and the trigger
 +    /// in one change. Scheduled starts up to `date`, the time of the switch, are settled in the same change.
-+    private func activateTherapyProfile(named name: String, expectedFingerprint: String?, trigger: TherapyProfileSwitchTrigger, at date: Date) async throws {
++    private func activateTherapyProfile(named name: String, expectedFingerprint: String?, trigger: TherapyProfileSwitchTrigger, requester: String? = nil, at date: Date) async throws {
 +        try beginTherapyProfileChange()
 +        defer { therapyProfileChangeLock.value = false }
 +
@@ -266,6 +270,7 @@ index cabca1e6..1f822eb2 100644
 +            settings.basalRateSchedule = syncedBasal
 +            settings.activeProfileName = name == TherapyProfile.defaultName ? nil : name
 +            settings.activeProfileSwitchTrigger = trigger
++            settings.activeProfileSwitchRequester = trigger == .remote ? requester : nil
 +            settings.scheduledSwitchesSettledAt = date
 +        }
 +        log.default("Activated therapy profile %{public}@ (%{public}@)", name, trigger.rawValue)
@@ -972,6 +977,7 @@ index cabca1e6..1f822eb2 100644
 +            settings.scheduledSwitches = switches
 +            settings.scheduledSwitchesSettledAt = Date()
 +            settings.activeProfileSwitchTrigger = trigger
++            settings.activeProfileSwitchRequester = trigger == .remote ? source.activeProfileSwitchRequester : nil
 +        }
 +        issueTherapyProfileAlert(title: "Profiles Restored", body: body, alertIdentifier: "storedSettingsRestored")
 +    }
@@ -1052,17 +1058,21 @@ index efe8d2ad..96846259 100644
          default:
              // For all others, banners are not to be displayed while in the foreground
 diff --git a/Loop/Loop/Managers/OnboardingManager.swift b/Loop/Loop/Managers/OnboardingManager.swift
-index b9f6c8c2..5e318591 100644
+index b9f6c8c2..9ce2bebd 100644
 --- a/Loop/Loop/Managers/OnboardingManager.swift
 +++ b/Loop/Loop/Managers/OnboardingManager.swift
-@@ -256,6 +256,17 @@ extension OnboardingManager: OnboardingDelegate {
+@@ -256,6 +256,21 @@ extension OnboardingManager: OnboardingDelegate {
      func onboarding(_ onboarding: OnboardingUI, hasNewTherapySettings therapySettings: TherapySettings) {
          guard onboarding.pluginIdentifier == activeOnboarding?.pluginIdentifier else { return }
          loopDataManager.therapySettings = therapySettings
 +        loopDataManager.mutateSettings { settings in
 +            if let therapyProfiles = therapySettings.therapyProfiles {
 +                settings.therapyProfiles = therapyProfiles
-+                settings.activeProfileName = therapySettings.activeProfileName
++                if therapySettings.activeProfileName != settings.activeProfileName {
++                    settings.activeProfileName = therapySettings.activeProfileName
++                    settings.activeProfileSwitchTrigger = nil
++                    settings.activeProfileSwitchRequester = nil
++                }
 +            }
 +            // Only starts after the list is set run.
 +            if let scheduledSwitches = therapySettings.scheduledSwitches, scheduledSwitches != settings.scheduledSwitches {
@@ -1088,7 +1098,7 @@ index bf21376b..92c7bdf3 100644
      }
      
 diff --git a/Loop/Loop/Managers/ServicesManager.swift b/Loop/Loop/Managers/ServicesManager.swift
-index 3fb788f9..f04d200b 100644
+index 3fb788f9..5ea35fd0 100644
 --- a/Loop/Loop/Managers/ServicesManager.swift
 +++ b/Loop/Loop/Managers/ServicesManager.swift
 @@ -28,6 +28,7 @@ class ServicesManager {
@@ -1099,7 +1109,7 @@ index 3fb788f9..f04d200b 100644
      
      private var services = [Service]()
  
-@@ -412,3 +413,122 @@ extension Service {
+@@ -412,3 +413,133 @@ extension Service {
          ]
      }
  }
@@ -1108,29 +1118,32 @@ index 3fb788f9..f04d200b 100644
 +
 +@MainActor
 +extension ServicesManager: TherapyProfileRemoteActionDelegate {
-+    func switchRemoteTherapyProfile(name: String, expectedFingerprint: String) async throws {
++    func switchRemoteTherapyProfile(name: String, expectedFingerprint: String, requester: String?) async throws {
 +        do {
-+            try await availableTherapyProfileDelegate().activateTherapyProfile(named: name, expectedFingerprint: expectedFingerprint, trigger: .remote)
-+            NotificationManager.sendRemoteTherapyProfileNotification(message: String(format: NSLocalizedString("Profile '%1$@' activated", comment: "Remote profile switch notification (1: profile name)"), name), category: .remoteProfile)
++            try await availableTherapyProfileDelegate().activateTherapyProfile(named: name, expectedFingerprint: expectedFingerprint, trigger: .remote, requester: requester)
++            NotificationManager.sendRemoteTherapyProfileNotification(message: Self.remoteMessage(String(format: NSLocalizedString("Profile '%1$@' activated", comment: "Remote profile switch notification (1: profile name)"), name), requester: requester), category: .remoteProfile)
 +        } catch {
-+            NotificationManager.sendRemoteTherapyProfileNotification(message: String(format: NSLocalizedString("Profile '%1$@' not activated: %2$@", comment: "Remote profile switch failure notification (1: profile name, 2: reason)"), name, error.localizedDescription), category: .remoteProfileFailure)
++            NotificationManager.sendRemoteTherapyProfileNotification(message: Self.remoteMessage(String(format: NSLocalizedString("Profile '%1$@' not activated: %2$@", comment: "Remote profile switch failure notification (1: profile name, 2: reason)"), name, error.localizedDescription), requester: requester), category: .remoteProfileFailure)
 +            throw error
 +        }
 +        await remoteDataServicesManager.triggerUpload(for: .settings)
 +    }
 +
-+    func saveRemoteTherapyProfile(_ profile: TherapyProfile, originalName: String?, expectedFingerprint: String?) async throws {
++    func saveRemoteTherapyProfile(_ profile: TherapyProfile, originalName: String?, expectedFingerprint: String?, requester: String?) async throws {
 +        do {
++            if originalName != nil, expectedFingerprint == nil {
++                throw TherapyProfileError.fingerprintRequired
++            }
 +            try await availableTherapyProfileDelegate().saveTherapyProfile(profile, originalName: originalName, expectedFingerprint: expectedFingerprint)
-+            NotificationManager.sendRemoteTherapyProfileNotification(message: String(format: NSLocalizedString("Profile '%1$@' saved", comment: "Remote profile save notification (1: profile name)"), profile.name), category: .remoteProfile)
++            NotificationManager.sendRemoteTherapyProfileNotification(message: Self.remoteMessage(String(format: NSLocalizedString("Profile '%1$@' saved", comment: "Remote profile save notification (1: profile name)"), profile.name), requester: requester), category: .remoteProfile)
 +        } catch {
-+            NotificationManager.sendRemoteTherapyProfileNotification(message: String(format: NSLocalizedString("Profile '%1$@' not saved: %2$@", comment: "Remote profile save failure notification (1: profile name, 2: reason)"), profile.name, error.localizedDescription), category: .remoteProfileFailure)
++            NotificationManager.sendRemoteTherapyProfileNotification(message: Self.remoteMessage(String(format: NSLocalizedString("Profile '%1$@' not saved: %2$@", comment: "Remote profile save failure notification (1: profile name, 2: reason)"), profile.name, error.localizedDescription), requester: requester), category: .remoteProfileFailure)
 +            throw error
 +        }
 +        await remoteDataServicesManager.triggerUpload(for: .settings)
 +    }
 +
-+    func deleteRemoteTherapyProfile(name: String, expectedFingerprint: String) async throws {
++    func deleteRemoteTherapyProfile(name: String, expectedFingerprint: String, requester: String?) async throws {
 +        do {
 +            let delegate = try availableTherapyProfileDelegate()
 +            let removedSwitches = delegate.scheduledProfileSwitches.filter { $0.profileName == name }.count
@@ -1139,15 +1152,15 @@ index 3fb788f9..f04d200b 100644
 +            if removedSwitches > 0 {
 +                message += ", " + String(format: NSLocalizedString("%1$d scheduled switches removed", comment: "Remote profile delete notification: scheduled switches to the deleted profile were removed (1: number of scheduled switches)"), removedSwitches)
 +            }
-+            NotificationManager.sendRemoteTherapyProfileNotification(message: message, category: .remoteProfile)
++            NotificationManager.sendRemoteTherapyProfileNotification(message: Self.remoteMessage(message, requester: requester), category: .remoteProfile)
 +        } catch {
-+            NotificationManager.sendRemoteTherapyProfileNotification(message: String(format: NSLocalizedString("Profile '%1$@' not deleted: %2$@", comment: "Remote profile delete failure notification (1: profile name, 2: reason)"), name, error.localizedDescription), category: .remoteProfileFailure)
++            NotificationManager.sendRemoteTherapyProfileNotification(message: Self.remoteMessage(String(format: NSLocalizedString("Profile '%1$@' not deleted: %2$@", comment: "Remote profile delete failure notification (1: profile name, 2: reason)"), name, error.localizedDescription), requester: requester), category: .remoteProfileFailure)
 +            throw error
 +        }
 +        await remoteDataServicesManager.triggerUpload(for: .settings)
 +    }
 +
-+    func saveRemoteScheduledProfileSwitches(_ entries: [ScheduledProfileSwitch], expectedFingerprint: String) async throws {
++    func saveRemoteScheduledProfileSwitches(_ entries: [ScheduledProfileSwitch], expectedFingerprint: String, requester: String?) async throws {
 +        do {
 +            try await availableTherapyProfileDelegate().saveScheduledProfileSwitches(entries, expectedFingerprint: expectedFingerprint)
 +            let descriptions = ScheduledProfileSwitches.sortedAsWeek(entries).map { entry in
@@ -1158,12 +1171,20 @@ index 3fb788f9..f04d200b 100644
 +            let message = descriptions.isEmpty
 +                ? NSLocalizedString("All scheduled switches were removed remotely", comment: "Remote scheduled switches notification when the list was cleared")
 +                : String(format: NSLocalizedString("Scheduled switches changed remotely: %1$@", comment: "Remote scheduled switches notification (1: the scheduled switches)"), descriptions.joined(separator: ", "))
-+            NotificationManager.sendRemoteTherapyProfileNotification(message: message, category: .remoteProfile)
++            NotificationManager.sendRemoteTherapyProfileNotification(message: Self.remoteMessage(message, requester: requester), category: .remoteProfile)
 +        } catch {
-+            NotificationManager.sendRemoteTherapyProfileNotification(message: String(format: NSLocalizedString("Scheduled switches not saved: %1$@", comment: "Remote scheduled switches failure notification (1: reason)"), error.localizedDescription), category: .remoteProfileFailure)
++            NotificationManager.sendRemoteTherapyProfileNotification(message: Self.remoteMessage(String(format: NSLocalizedString("Scheduled switches not saved: %1$@", comment: "Remote scheduled switches failure notification (1: reason)"), error.localizedDescription), requester: requester), category: .remoteProfileFailure)
 +            throw error
 +        }
 +        await remoteDataServicesManager.triggerUpload(for: .settings)
++    }
++
++    /// `message` with who sent the remote command, when the service says.
++    private static func remoteMessage(_ message: String, requester: String?) -> String {
++        guard let requester = requester, !requester.isEmpty else {
++            return message
++        }
++        return String(format: NSLocalizedString("%1$@ (from %2$@)", comment: "Remote profile notification with who sent the command (1: message, 2: sender)"), message, requester)
 +    }
 +
 +    private func availableTherapyProfileDelegate() throws -> TherapyProfileDelegate {
@@ -1223,7 +1244,7 @@ index 3fb788f9..f04d200b 100644
 +    }
 +}
 diff --git a/Loop/Loop/Managers/SettingsManager.swift b/Loop/Loop/Managers/SettingsManager.swift
-index e3fdb60b..9e44a1d0 100644
+index e3fdb60b..2ef1d12a 100644
 --- a/Loop/Loop/Managers/SettingsManager.swift
 +++ b/Loop/Loop/Managers/SettingsManager.swift
 @@ -20,6 +20,8 @@ import os.log
@@ -1243,7 +1264,7 @@ index e3fdb60b..9e44a1d0 100644
  
          settingsStore.delegate = self
  
-@@ -109,13 +112,24 @@ class SettingsManager {
+@@ -109,13 +112,25 @@ class SettingsManager {
                  maximumBolus: latestSettings.maximumBolus,
                  suspendThreshold: latestSettings.suspendThreshold,
                  automaticDosingStrategy: latestSettings.automaticDosingStrategy,
@@ -1253,7 +1274,8 @@ index e3fdb60b..9e44a1d0 100644
 +                activeProfileName: latestSettings.activeProfileName,
 +                scheduledSwitches: latestSettings.scheduledSwitches,
 +                scheduledSwitchesSettledAt: latestSettings.scheduledSwitchesSettledAt,
-+                activeProfileSwitchTrigger: latestSettings.activeProfileSwitchTrigger)
++                activeProfileSwitchTrigger: latestSettings.activeProfileSwitchTrigger,
++                activeProfileSwitchRequester: latestSettings.activeProfileSwitchRequester)
          }
      }
  
@@ -1270,7 +1292,7 @@ index e3fdb60b..9e44a1d0 100644
          let newNotificationSettings = notificationSettings ?? settingsStore.latestSettings?.notificationSettings
  
          return StoredSettings(date: Date(),
-@@ -140,7 +154,14 @@ class SettingsManager {
+@@ -140,7 +155,15 @@ class SettingsManager {
                                cgmDevice: deviceStatusProvider?.cgmManagerStatus?.device,
                                pumpDevice: deviceStatusProvider?.pumpManagerStatus?.device,
                                bloodGlucoseUnit: displayGlucosePreference?.unit,
@@ -1282,11 +1304,12 @@ index e3fdb60b..9e44a1d0 100644
 +                              activeProfileName: newLoopSettings.activeProfileName,
 +                              scheduledSwitches: newLoopSettings.scheduledSwitches,
 +                              scheduledSwitchesSettledAt: newLoopSettings.scheduledSwitchesSettledAt,
-+                              activeProfileSwitchTrigger: newLoopSettings.activeProfileSwitchTrigger)
++                              activeProfileSwitchTrigger: newLoopSettings.activeProfileSwitchTrigger,
++                              activeProfileSwitchRequester: newLoopSettings.activeProfileSwitchRequester)
      }
  
      func storeSettings(newLoopSettings: LoopSettings? = nil, notificationSettings: NotificationSettings? = nil) {
-@@ -169,9 +190,12 @@ class SettingsManager {
+@@ -169,9 +192,12 @@ class SettingsManager {
              log.default("Saving settings with no ISF schedule.")
          }
  
@@ -1300,7 +1323,7 @@ index e3fdb60b..9e44a1d0 100644
              }
          }
      }
-@@ -208,6 +232,39 @@ class SettingsManager {
+@@ -208,6 +234,39 @@ class SettingsManager {
      }
  }
  
@@ -1561,10 +1584,10 @@ index 9f9e3aa0..090d4412 100644
                  item.view
              }
 diff --git a/Loop/LoopCore/LoopSettings.swift b/Loop/LoopCore/LoopSettings.swift
-index 82ad76b6..138873d4 100644
+index 82ad76b6..6bd78c39 100644
 --- a/Loop/LoopCore/LoopSettings.swift
 +++ b/Loop/LoopCore/LoopSettings.swift
-@@ -74,7 +74,22 @@ public struct LoopSettings: Equatable {
+@@ -74,7 +74,25 @@ public struct LoopSettings: Equatable {
      public var automaticDosingStrategy: AutomaticDosingStrategy = .tempBasalOnly
  
      public var defaultRapidActingModel: ExponentialInsulinModelPreset?
@@ -1585,10 +1608,13 @@ index 82ad76b6..138873d4 100644
 +    /// What made the active profile change last.
 +    public var activeProfileSwitchTrigger: TherapyProfileSwitchTrigger?
 +
++    /// Who sent the remote command that made the active profile change last; nil unless the trigger is remote.
++    public var activeProfileSwitchRequester: String?
++
      public var glucoseUnit: HKUnit? {
          return glucoseTargetRangeSchedule?.unit
      }
-@@ -94,7 +109,12 @@ public struct LoopSettings: Equatable {
+@@ -94,7 +112,13 @@ public struct LoopSettings: Equatable {
          maximumBolus: Double? = nil,
          suspendThreshold: GlucoseThreshold? = nil,
          automaticDosingStrategy: AutomaticDosingStrategy = .tempBasalOnly,
@@ -1598,11 +1624,12 @@ index 82ad76b6..138873d4 100644
 +        activeProfileName: String? = nil,
 +        scheduledSwitches: [ScheduledProfileSwitch] = [],
 +        scheduledSwitchesSettledAt: Date? = nil,
-+        activeProfileSwitchTrigger: TherapyProfileSwitchTrigger? = nil
++        activeProfileSwitchTrigger: TherapyProfileSwitchTrigger? = nil,
++        activeProfileSwitchRequester: String? = nil
      ) {
          self.dosingEnabled = dosingEnabled
          self.glucoseTargetRangeSchedule = glucoseTargetRangeSchedule
-@@ -111,6 +131,64 @@ public struct LoopSettings: Equatable {
+@@ -111,6 +135,65 @@ public struct LoopSettings: Equatable {
          self.suspendThreshold = suspendThreshold
          self.automaticDosingStrategy = automaticDosingStrategy
          self.defaultRapidActingModel = defaultRapidActingModel
@@ -1611,6 +1638,7 @@ index 82ad76b6..138873d4 100644
 +        self.scheduledSwitches = scheduledSwitches
 +        self.scheduledSwitchesSettledAt = scheduledSwitchesSettledAt
 +        self.activeProfileSwitchTrigger = activeProfileSwitchTrigger
++        self.activeProfileSwitchRequester = activeProfileSwitchRequester
 +    }
 +
 +    /// The live schedules as a profile named after the active profile, or nil when any schedule is missing.
@@ -2094,10 +2122,10 @@ index 00000000..746e1c73
 +    }
 +}
 diff --git a/LoopKit/LoopKit/Service/RemoteDataService.swift b/LoopKit/LoopKit/Service/RemoteDataService.swift
-index edf169d7..cdcd3b45 100644
+index edf169d7..e853ecb0 100644
 --- a/LoopKit/LoopKit/Service/RemoteDataService.swift
 +++ b/LoopKit/LoopKit/Service/RemoteDataService.swift
-@@ -128,3 +128,23 @@ public extension RemoteDataService {
+@@ -128,3 +128,26 @@ public extension RemoteDataService {
      var pumpEventDataLimit: Int? { return nil }
      var settingsDataLimit: Int? { return nil }
  }
@@ -2112,20 +2140,23 @@ index edf169d7..cdcd3b45 100644
 +
 +/// Runs remote therapy profile commands.
 +public protocol TherapyProfileRemoteActionDelegate: AnyObject {
++    // `expectedFingerprint` is the fingerprint the caregiver saw, as uploaded with the profiles; `requester` says who sent the command.
++
 +    /// Activates the profile named `name` when it matches `expectedFingerprint`.
-+    func switchRemoteTherapyProfile(name: String, expectedFingerprint: String) async throws
-+    /// Creates `profile` when `originalName` is nil, else updates that profile; with an `expectedFingerprint` the original must match it.
-+    func saveRemoteTherapyProfile(_ profile: TherapyProfile, originalName: String?, expectedFingerprint: String?) async throws
++    func switchRemoteTherapyProfile(name: String, expectedFingerprint: String, requester: String?) async throws
++    /// Creates `profile` when `originalName` is nil, else updates that profile. An update requires an
++    /// `expectedFingerprint` and throws `TherapyProfileError.fingerprintRequired` without one.
++    func saveRemoteTherapyProfile(_ profile: TherapyProfile, originalName: String?, expectedFingerprint: String?, requester: String?) async throws
 +    /// Deletes the profile named `name` when it matches `expectedFingerprint`.
-+    func deleteRemoteTherapyProfile(name: String, expectedFingerprint: String) async throws
++    func deleteRemoteTherapyProfile(name: String, expectedFingerprint: String, requester: String?) async throws
 +    /// Replaces the scheduled profile switches when the current list matches `expectedFingerprint`.
-+    func saveRemoteScheduledProfileSwitches(_ entries: [ScheduledProfileSwitch], expectedFingerprint: String) async throws
++    func saveRemoteScheduledProfileSwitches(_ entries: [ScheduledProfileSwitch], expectedFingerprint: String, requester: String?) async throws
 +}
 diff --git a/LoopKit/LoopKit/SettingsStore.swift b/LoopKit/LoopKit/SettingsStore.swift
-index 8cc588d1..0d3b1ec5 100644
+index 8cc588d1..fde97209 100644
 --- a/LoopKit/LoopKit/SettingsStore.swift
 +++ b/LoopKit/LoopKit/SettingsStore.swift
-@@ -313,6 +313,21 @@ public struct StoredSettings: Equatable {
+@@ -313,6 +313,23 @@ public struct StoredSettings: Equatable {
      // This is the user's display preference glucose unit. TODO: Rename?
      public let bloodGlucoseUnit: HKUnit?
      public let automaticDosingStrategy: AutomaticDosingStrategy
@@ -2144,10 +2175,12 @@ index 8cc588d1..0d3b1ec5 100644
 +    public var scheduledSwitchesSettledAt: Date?
 +    /// What made the active profile change last.
 +    public var activeProfileSwitchTrigger: TherapyProfileSwitchTrigger?
++    /// Who sent the remote command that made the active profile change last; nil unless the trigger is remote.
++    public var activeProfileSwitchRequester: String?
      public let syncIdentifier: UUID
  
      public init(date: Date = Date(),
-@@ -339,6 +354,13 @@ public struct StoredSettings: Equatable {
+@@ -339,6 +356,14 @@ public struct StoredSettings: Equatable {
                  pumpDevice: HKDevice? = nil,
                  bloodGlucoseUnit: HKUnit? = nil,
                  automaticDosingStrategy: AutomaticDosingStrategy = .tempBasalOnly,
@@ -2158,10 +2191,11 @@ index 8cc588d1..0d3b1ec5 100644
 +                scheduledSwitches: [ScheduledProfileSwitch] = [],
 +                scheduledSwitchesSettledAt: Date? = nil,
 +                activeProfileSwitchTrigger: TherapyProfileSwitchTrigger? = nil,
++                activeProfileSwitchRequester: String? = nil,
                  syncIdentifier: UUID = UUID()) {
          self.date = date
          self.controllerTimeZone = controllerTimeZone
-@@ -364,13 +386,48 @@ public struct StoredSettings: Equatable {
+@@ -364,13 +389,49 @@ public struct StoredSettings: Equatable {
          self.pumpDevice = pumpDevice
          self.bloodGlucoseUnit = bloodGlucoseUnit
          self.automaticDosingStrategy = automaticDosingStrategy
@@ -2172,6 +2206,7 @@ index 8cc588d1..0d3b1ec5 100644
 +        self.scheduledSwitches = scheduledSwitches
 +        self.scheduledSwitchesSettledAt = scheduledSwitchesSettledAt
 +        self.activeProfileSwitchTrigger = activeProfileSwitchTrigger
++        self.activeProfileSwitchRequester = activeProfileSwitchRequester
          self.syncIdentifier = syncIdentifier
      }
  }
@@ -2211,7 +2246,7 @@ index 8cc588d1..0d3b1ec5 100644
      let value: Value?
  
      init(from decoder: Decoder) throws {
-@@ -408,6 +465,13 @@ extension StoredSettings: Codable {
+@@ -408,6 +469,14 @@ extension StoredSettings: Codable {
                    pumpDevice: try container.decodeIfPresent(CodableDevice.self, forKey: .pumpDevice)?.device,
                    bloodGlucoseUnit: bloodGlucoseUnit,
                    automaticDosingStrategy: try container.decodeIfPresent(AutomaticDosingStrategy.self, forKey: .automaticDosingStrategy) ?? .tempBasalOnly,
@@ -2222,10 +2257,11 @@ index 8cc588d1..0d3b1ec5 100644
 +                  scheduledSwitches: (try? container.decodeIfPresent([Lossy<ScheduledProfileSwitch>].self, forKey: .scheduledSwitches))??.compactMap(\.value) ?? [],
 +                  scheduledSwitchesSettledAt: try container.decodeIfPresent(Date.self, forKey: .scheduledSwitchesSettledAt),
 +                  activeProfileSwitchTrigger: try container.decodeIfPresent(TherapyProfileSwitchTrigger.self, forKey: .activeProfileSwitchTrigger),
++                  activeProfileSwitchRequester: try? container.decodeIfPresent(String.self, forKey: .activeProfileSwitchRequester),
                    syncIdentifier: try container.decode(UUID.self, forKey: .syncIdentifier))
      }
  
-@@ -438,6 +502,17 @@ extension StoredSettings: Codable {
+@@ -438,6 +507,18 @@ extension StoredSettings: Codable {
          try container.encodeIfPresent(pumpDevice.map { CodableDevice($0) }, forKey: .pumpDevice)
          try container.encode(bloodGlucoseUnit.unitString, forKey: .bloodGlucoseUnit)
          try container.encode(automaticDosingStrategy, forKey: .automaticDosingStrategy)
@@ -2240,10 +2276,11 @@ index 8cc588d1..0d3b1ec5 100644
 +        }
 +        try container.encodeIfPresent(scheduledSwitchesSettledAt, forKey: .scheduledSwitchesSettledAt)
 +        try container.encodeIfPresent(activeProfileSwitchTrigger, forKey: .activeProfileSwitchTrigger)
++        try container.encodeIfPresent(activeProfileSwitchRequester, forKey: .activeProfileSwitchRequester)
          try container.encode(syncIdentifier, forKey: .syncIdentifier)
      }
  
-@@ -482,6 +557,13 @@ extension StoredSettings: Codable {
+@@ -482,6 +563,14 @@ extension StoredSettings: Codable {
          case pumpDevice
          case bloodGlucoseUnit
          case automaticDosingStrategy
@@ -2254,15 +2291,16 @@ index 8cc588d1..0d3b1ec5 100644
 +        case scheduledSwitches
 +        case scheduledSwitchesSettledAt
 +        case activeProfileSwitchTrigger
++        case activeProfileSwitchRequester
          case syncIdentifier
      }
  }
 diff --git a/LoopKit/LoopKit/TherapyProfile.swift b/LoopKit/LoopKit/TherapyProfile.swift
 new file mode 100644
-index 00000000..d246e6f1
+index 00000000..1f9e15d5
 --- /dev/null
 +++ b/LoopKit/LoopKit/TherapyProfile.swift
-@@ -0,0 +1,452 @@
+@@ -0,0 +1,462 @@
 +//
 +//  TherapyProfile.swift
 +//  LoopKit
@@ -2425,9 +2463,9 @@ index 00000000..d246e6f1
 +// MARK: - Fingerprint
 +
 +extension TherapyProfile {
-+    /// Identifies the profile's schedule values, so a change made from an outdated copy is refused. A follower computes it
-+    /// from the uploaded profile and sends it with a remote command; the command's OTP, not the fingerprint, authorizes
-+    /// the command. Canonical form, with glucose values in `unit` and every value to three decimals:
++    /// Identifies the profile's schedule values, so a change made from an outdated copy is refused. A service uploads it
++    /// with each profile and a follower sends that value back with a remote command; the command's OTP, not the
++    /// fingerprint, authorizes the command. Canonical form, with glucose values in `unit` and every value to three decimals:
 +    /// `basal=<seconds>:<value>,...;carbratio=...;sens=...;target_low=...;target_high=...`, hashed with SHA-256, first
 +    /// 16 hex characters. Nil when a glucose schedule has no values in `unit`.
 +    public func fingerprint(unit: HKUnit) -> String? {
@@ -2492,6 +2530,7 @@ index 00000000..d246e6f1
 +    case cannotDeleteDefault
 +    case cannotRenameDefault
 +    case conflict
++    case fingerprintRequired
 +    case noPump
 +    case maximumBasalRateNotSet
 +    case operationInProgress
@@ -2531,6 +2570,8 @@ index 00000000..d246e6f1
 +            return String(format: LocalizedString("The %1$@ profile cannot be renamed", comment: "Therapy profile error: rename Default (1: Default)"), TherapyProfile.defaultName)
 +        case .conflict:
 +            return LocalizedString("The profile changed on the phone after it was uploaded. Review it again and resend.", comment: "Therapy profile error: fingerprint mismatch")
++        case .fingerprintRequired:
++            return LocalizedString("The change does not say which version of the profile it was made from. Review it again and resend.", comment: "Therapy profile error: remote update without a fingerprint")
 +        case .noPump:
 +            return LocalizedString("No pump is configured, so the basal rates cannot be checked", comment: "Therapy profile error: no pump")
 +        case .maximumBasalRateNotSet:
@@ -2682,6 +2723,9 @@ index 00000000..d246e6f1
 +
 +    func activateTherapyProfile(named name: String, expectedFingerprint: String?, trigger: TherapyProfileSwitchTrigger) async throws
 +
++    /// Activates as above and keeps `requester`, who sent the remote command, with the switch.
++    func activateTherapyProfile(named name: String, expectedFingerprint: String?, trigger: TherapyProfileSwitchTrigger, requester: String?) async throws
++
 +    /// Creates the profile when `originalName` is nil, else updates (and with a new name, renames) that profile.
 +    /// Scheduled switches follow a rename.
 +    func saveTherapyProfile(_ profile: TherapyProfile, originalName: String?, expectedFingerprint: String?) async throws
@@ -2699,6 +2743,10 @@ index 00000000..d246e6f1
 +}
 +
 +public extension TherapyProfileDelegate {
++    func activateTherapyProfile(named name: String, expectedFingerprint: String?, trigger: TherapyProfileSwitchTrigger, requester: String?) async throws {
++        try await activateTherapyProfile(named: name, expectedFingerprint: expectedFingerprint, trigger: trigger)
++    }
++
 +    func activateTherapyProfile(named name: String) async throws {
 +        try await activateTherapyProfile(named: name, expectedFingerprint: nil, trigger: .local)
 +    }
@@ -5078,10 +5126,10 @@ index 69f7a26..6ca9431 100644
  				A99A115E29AA28EE007919CE /* RemoteCommandSourceV1.swift in Sources */,
 diff --git a/NightscoutService/NightscoutServiceKit/Extensions/NightscoutService+TherapyProfiles.swift b/NightscoutService/NightscoutServiceKit/Extensions/NightscoutService+TherapyProfiles.swift
 new file mode 100644
-index 0000000..cfeb102
+index 0000000..a707f0f
 --- /dev/null
 +++ b/NightscoutService/NightscoutServiceKit/Extensions/NightscoutService+TherapyProfiles.swift
-@@ -0,0 +1,1156 @@
+@@ -0,0 +1,1166 @@
 +//
 +//  NightscoutService+TherapyProfiles.swift
 +//  NightscoutServiceKit
@@ -5107,6 +5155,8 @@ index 0000000..cfeb102
 +    let remoteCommands: [String]?
 +    let scheduledSwitches: [ScheduledSwitch]?
 +    let scheduledSwitchesFingerprint: String?
++    /// The fingerprint of each store profile, by name, that a remote editor of the profile sends back.
++    let profileFingerprints: [String: String]?
 +
 +    var startDate: Date { profileSet.startDate }
 +    var defaultProfile: String { profileSet.defaultProfile }
@@ -5119,6 +5169,7 @@ index 0000000..cfeb102
 +        rval["remoteCommands"] = remoteCommands
 +        rval["scheduledSwitches"] = scheduledSwitches?.map(\.dictionaryRepresentation)
 +        rval["scheduledSwitchesFingerprint"] = scheduledSwitchesFingerprint
++        rval["profileFingerprints"] = profileFingerprints
 +        return rval
 +    }
 +
@@ -5247,11 +5298,13 @@ index 0000000..cfeb102
 +        let unit = glucoseTargetRangeSchedule?.unit ?? bloodGlucoseUnit
 +        let activeName = TherapyProfiles.activeName(activeProfileName)
 +        var store: [String: ProfileSet.Profile] = [:]
++        var fingerprints: [String: String] = [:]
 +        for therapyProfile in resolvedTherapyProfiles {
 +            guard let storeProfile = therapyProfile.nightscoutProfile(unit: unit) else {
 +                return nil
 +            }
 +            store[therapyProfile.name] = storeProfile
++            fingerprints[therapyProfile.name] = therapyProfile.fingerprint(unit: unit)
 +        }
 +        store[activeName] = live
 +        let editLimits = therapyProfileValidator?.editLimits(unit: unit)
@@ -5270,7 +5323,8 @@ index 0000000..cfeb102
 +            // Remote profile commands need remote notifications, a pump and a maximum basal rate.
 +            remoteCommands: deviceToken != nil && editLimits != nil ? NightscoutService.remoteProfileCommands : nil,
 +            scheduledSwitches: scheduledSwitches.map { TherapyProfileSet.ScheduledSwitch(id: $0.id, profile: $0.profileName, weekday: $0.weekday, time: Int($0.time), paused: $0.paused) },
-+            scheduledSwitchesFingerprint: ScheduledProfileSwitches.fingerprint(scheduledSwitches))
++            scheduledSwitchesFingerprint: ScheduledProfileSwitches.fingerprint(scheduledSwitches),
++            profileFingerprints: fingerprints)
 +    }
 +
 +    /// The note of the Profile Switch treatment for a switch to these settings' active profile.
@@ -5279,6 +5333,9 @@ index 0000000..cfeb102
 +        case .scheduled?:
 +            return "Scheduled"
 +        case .remote?:
++            if let requester = activeProfileSwitchRequester, !requester.isEmpty {
++                return "Remote (\(requester))"
++            }
 +            return "Remote"
 +        default:
 +            return nil
@@ -5793,22 +5850,23 @@ index 0000000..cfeb102
 +        guard let delegate = serviceDelegate as? TherapyProfileRemoteActionDelegate else {
 +            throw TherapyProfileRemoteCommandError.unavailable
 +        }
++        let requester = command.envelope.enteredBy
 +        switch command.kind {
 +        case .switchProfile(let switchCommand):
-+            try await delegate.switchRemoteTherapyProfile(name: switchCommand.name, expectedFingerprint: switchCommand.fingerprint)
++            try await delegate.switchRemoteTherapyProfile(name: switchCommand.name, expectedFingerprint: switchCommand.fingerprint, requester: requester)
 +        case .saveProfile(let saveCommand):
 +            if saveCommand.originalName != nil && saveCommand.baseFingerprint == nil {
 +                throw RemoteProfileCommandError.missingFingerprint
 +            }
 +            let profile = try TherapyProfile(name: saveCommand.name, compactValues: saveCommand.values, timeZone: .current)
-+            try await delegate.saveRemoteTherapyProfile(profile, originalName: saveCommand.originalName, expectedFingerprint: saveCommand.baseFingerprint)
++            try await delegate.saveRemoteTherapyProfile(profile, originalName: saveCommand.originalName, expectedFingerprint: saveCommand.baseFingerprint, requester: requester)
 +        case .deleteProfile(let deleteCommand):
-+            try await delegate.deleteRemoteTherapyProfile(name: deleteCommand.name, expectedFingerprint: deleteCommand.fingerprint)
++            try await delegate.deleteRemoteTherapyProfile(name: deleteCommand.name, expectedFingerprint: deleteCommand.fingerprint, requester: requester)
 +        case .saveScheduledSwitches(let scheduledCommand):
 +            guard let baseFingerprint = scheduledCommand.baseFingerprint else {
 +                throw RemoteProfileCommandError.missingScheduledSwitchesFingerprint
 +            }
-+            try await delegate.saveRemoteScheduledProfileSwitches(scheduledCommand.entries, expectedFingerprint: baseFingerprint)
++            try await delegate.saveRemoteScheduledProfileSwitches(scheduledCommand.entries, expectedFingerprint: baseFingerprint, requester: requester)
 +        }
 +    }
 +
