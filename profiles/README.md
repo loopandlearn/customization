@@ -68,6 +68,9 @@ The patches are built from the pull request branches and arranged so they apply 
 - The accepted commands are listed in the profile document's `remoteCommands`, as in the pull request, once Loop can receive remote notifications and has a pump and a maximum basal rate.
 - `profile-switch` is also added to `loop.testingDetails.remoteCommands` of every uploaded device status, keeping commands other customizations list there. LoopFollow versions without profile editing look for it there; newer LoopFollow uses the profile document.
 - Strings are English only and the tests of the pull request are not included.
+- `next-dev` already has the profile storage, editors and scheduled switches from LoopKit#698, so `nextdev_profiles.patch` changes only what LoopKit still lacks for the remote commands (LoopKit#707) and leaves the LoopKit project file as it is.
 - On `dev`, LoopDataManager holds the settings, so the profile code keeps the active profile in step with the live schedules before each read and change. SettingsView gets a Profiles row next to Therapy Settings that opens the profiles in the settings navigation, because basal_lock changes the settings sheets.
 
 Checked on 2026-11-30: each patch applies before and after every other customization for its branch and reverses cleanly, and with all of them together (remote_carb_edit and remote_window, high_carb_limit and low_carb_limit, and meal_days and meal_week, do not apply together with each other, with or without this one; `nextdev_remote_window.patch` does not apply to the current next-dev on its own). Both branches build. Remote switching works from LoopFollow 8.0.0 and from LoopFollow dev with profile editing.
+
+Checked on 2026-12-06 for next-dev at fdd8e9b: `nextdev_profiles.patch` builds, and applies before and after every other next-dev customization and reverses cleanly. `nextdev_meal_week.patch` and `nextdev_remote_window.patch` do not apply to that next-dev on their own.
