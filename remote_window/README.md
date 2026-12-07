@@ -26,11 +26,11 @@ Refusals are answered through the existing return push (`encrypted_return_notifi
 Touches Loop, LoopKit and NightscoutService. Apply from the LoopWorkspace folder:
 
 ```
-git apply --whitespace=nowarn nextdev_remote_window.patch
+git apply --whitespace=nowarn dev_remote_window.patch
 ```
 
-- `nextdev_remote_window.patch` is for LoopWorkspace `next-dev`. It holds the source of LoopKit/LoopKit#704, LoopKit/NightscoutService#53 and #54, and LoopKit/Loop#2691 and #2692, without their tests and string catalog entries, so the new texts are in English only.
-- `dev_remote_window.patch` is for LoopWorkspace `dev` and `main` (3.14.13). The bolus path on `dev` already reports pump errors, so it has no part of LoopKit/Loop#2691, and doses carry no remote request metadata.
+- `dev_remote_window.patch` is for LoopWorkspace `dev`. It holds the source of LoopKit/LoopKit#704, LoopKit/NightscoutService#53 and #54, and LoopKit/Loop#2691 and #2692, without their tests and string catalog entries, so the new texts are in English only.
+- `remote_window.patch` is for LoopWorkspace `main` (3.14.15). The bolus path on `main` already reports pump errors, so it has no part of LoopKit/Loop#2691, and doses carry no remote request metadata.
 
 ## Earlier versions
 
