@@ -1,4 +1,4 @@
-# Remote Command Guard
+# Remote Window
 
 Ports LoopKit/LoopWorkspace#594 to patches. A remote bolus or carb command can arrive minutes after it was sent. If someone gave a bolus or entered carbs on the phone in the meantime, the command can double the treatment. With this customization Loop accepts bolus and carb commands for up to 12 minutes and refuses a command that its sender could not have known was safe. A command is never changed: it runs as sent or is refused, and the sender gets the reason.
 
@@ -26,14 +26,16 @@ Refusals are answered through the existing return push (`encrypted_return_notifi
 Touches Loop, LoopKit and NightscoutService. Apply from the LoopWorkspace folder:
 
 ```
-git apply --whitespace=nowarn nextdev_remote_guard.patch
+git apply --whitespace=nowarn nextdev_remote_window.patch
 ```
 
-- `nextdev_remote_guard.patch` is for LoopWorkspace `next-dev`. It holds the source of LoopKit/LoopKit#704, LoopKit/NightscoutService#53 and #54, and LoopKit/Loop#2691 and #2692, without their tests and string catalog entries, so the new texts are in English only.
-- `dev_remote_guard.patch` is for LoopWorkspace `dev` and `main` (3.14.13). The bolus path on `dev` already reports pump errors, so it has no part of LoopKit/Loop#2691, and doses carry no remote request metadata.
+- `nextdev_remote_window.patch` is for LoopWorkspace `next-dev`. It holds the source of LoopKit/LoopKit#704, LoopKit/NightscoutService#53 and #54, and LoopKit/Loop#2691 and #2692, without their tests and string catalog entries, so the new texts are in English only.
+- `dev_remote_window.patch` is for LoopWorkspace `dev` and `main` (3.14.13). The bolus path on `dev` already reports pump errors, so it has no part of LoopKit/Loop#2691, and doses carry no remote request metadata.
+
+## Earlier versions
+
+Earlier versions of remote_window extended the one-time password window to 10 minutes without checking for treatments the sender had not seen. Their patches are in `archive`, so the selector shows an applied earlier version as having an update and can remove it.
 
 ## Other customizations
-
-The patch conflicts with remote_window on purpose. Both change the acceptance window and the same NightscoutService files, so the selector offers only the one that is not applied.
 
 It applies before or after every other customization, in any order, and together with all of them, and can be removed on its own. With remote_carb_edit, delete and edit commands keep remote_carb_edit's own validation and replies; the guard checks only bolus and carb commands. With profiles, profile switches keep their own path and the `expiration` sent by the caregiver app.
