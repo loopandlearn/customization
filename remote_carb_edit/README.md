@@ -26,6 +26,8 @@ git apply --whitespace=nowarn dev_remote_carb_edit.patch
 
 ## Combining with remote_window
 
-remote_carb_edit and remote_window apply in either order on every branch and give the same tree, so no combined patches are needed.
+remote_carb_edit and remote_window apply in either order on every branch and give the same tree.
+
+`dev_remote_carb_edit_remote_window.patch` is this customization on top of an earlier remote_window on main or dev. It keeps such a workspace showing remote_carb_edit as applied, so the selector offers only remote_window as an update, and remote_carb_edit stays in place through that update.
 
 With remote_window, `sent-at` is required on bolus and carb commands; delete and edit commands keep remote_carb_edit's own validation and replies.

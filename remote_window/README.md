@@ -34,7 +34,7 @@ git apply --whitespace=nowarn nextdev_remote_window.patch
 
 ## Earlier versions
 
-Earlier versions of remote_window extended the one-time password window to 10 minutes without checking for treatments the sender had not seen. Their patches are in `archive`, so the selector shows an applied earlier version as having an update and can remove it.
+Earlier versions of remote_window extended the one-time password window to 10 minutes without checking for treatments the sender had not seen. Their patches are in `archive`, so the selector shows an applied earlier version as having an update and replaces it in one step, with or without remote_carb_edit applied.
 
 ## Other customizations
 
