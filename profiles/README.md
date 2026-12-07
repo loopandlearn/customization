@@ -47,17 +47,17 @@ If you remove this customization, Loop keeps dosing with the settings of the pro
 
 | file | LoopWorkspace branch |
 |---|---|
-| `dev_profiles.patch` | `dev` and `main` (3.14.x) |
-| `nextdev_profiles.patch` | `next-dev` |
+| `profiles.patch` | `main` (3.14.x) |
+| `dev_profiles.patch` | `dev` |
 | `main380_*`, `main382_*` | older main releases, file-based profiles without remote commands |
 
 Both patches touch Loop, LoopKit, LoopOnboarding, NightscoutService and TidepoolService. Apply from the LoopWorkspace folder:
 
 ```
-git apply --whitespace=nowarn dev_profiles.patch
+git apply --whitespace=nowarn profiles.patch
 ```
 
-The earlier patches are in `archive/dev_profiles_20261120.patch` and `archive/nextdev_profiles_20261120.patch`, so the selector reports an update for workspaces that have them applied.
+The earlier patches are in `archive/profiles_20261120.patch` and `archive/dev_profiles_20261120.patch`, so the selector reports an update for workspaces that have them applied.
 
 ## Notes for maintainers
 
@@ -68,9 +68,7 @@ The patches are built from the pull request branches and arranged so they apply 
 - The accepted commands are listed in the profile document's `remoteCommands`, as in the pull request, once Loop can receive remote notifications and has a pump and a maximum basal rate.
 - `profile-switch` is also added to `loop.testingDetails.remoteCommands` of every uploaded device status, keeping commands other customizations list there. LoopFollow versions without profile editing look for it there; newer LoopFollow uses the profile document.
 - Strings are English only and the tests of the pull request are not included.
-- `next-dev` already has the profile storage, editors and scheduled switches from LoopKit#698, so `nextdev_profiles.patch` changes only what LoopKit still lacks for the remote commands (LoopKit#707) and leaves the LoopKit project file as it is.
-- On `dev`, LoopDataManager holds the settings, so the profile code keeps the active profile in step with the live schedules before each read and change. SettingsView gets a Profiles row next to Therapy Settings that opens the profiles in the settings navigation, because basal_lock changes the settings sheets.
+- `dev` already has the profile storage, editors and scheduled switches from LoopKit#698, so `dev_profiles.patch` changes only what LoopKit still lacks for the remote commands (LoopKit#707) and leaves the LoopKit project file as it is.
+- On `main`, LoopDataManager holds the settings, so the profile code keeps the active profile in step with the live schedules before each read and change. SettingsView gets a Profiles row next to Therapy Settings that opens the profiles in the settings navigation, because basal_lock changes the settings sheets.
 
-Checked on 2026-11-30: each patch applies before and after every other customization for its branch and reverses cleanly, and with all of them together (remote_carb_edit and remote_window, high_carb_limit and low_carb_limit, and meal_days and meal_week, do not apply together with each other, with or without this one; `nextdev_remote_window.patch` does not apply to the current next-dev on its own). Both branches build. Remote switching works from LoopFollow 8.0.0 and from LoopFollow dev with profile editing.
-
-Checked on 2026-12-06 for next-dev at fdd8e9b: `nextdev_profiles.patch` builds, and applies before and after every other next-dev customization and reverses cleanly. `nextdev_meal_week.patch` and `nextdev_remote_window.patch` do not apply to that next-dev on their own.
+Checked on 2026-12-07 against LoopWorkspace dev 2e1a7e8 and main 3.14.15 (c35bca4): each patch applies together with every other customization for its branch in the selector's order (high_carb_limit and low_carb_limit, and meal_days and meal_week, do not apply together), the selector finds each one as applied, and both branches build with all of them applied.

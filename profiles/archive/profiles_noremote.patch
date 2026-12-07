@@ -1,58 +1,68 @@
 Submodule Loop contains modified content
 diff --git a/Loop/Loop/Managers/DeviceDataManager.swift b/Loop/Loop/Managers/DeviceDataManager.swift
-index 3c9d61cb..6b70853e 100644
+index cabca1e6..e7316b68 100644
 --- a/Loop/Loop/Managers/DeviceDataManager.swift
 +++ b/Loop/Loop/Managers/DeviceDataManager.swift
-@@ -1407,6 +1407,12 @@ extension DeviceDataManager: TherapySettingsViewModelDelegate {
-         return try await pumpManager?.syncDeliveryLimits(limits: deliveryLimits) ?? deliveryLimits
+@@ -1673,6 +1673,10 @@ extension DeviceDataManager: TherapySettingsViewModelDelegate {
+         }
      }
- 
+     
 +    func updateCurrentProfileName() {
-+        NotificationCenter.default.post(name: .LoopDataUpdated,
-+            object: nil,
-+            userInfo: [LoopDataManager.LoopUpdateContextKey: LoopUpdateContext.preferences.rawValue])
++        loopManager.updateCurrentProfileName()
 +    }
-+
++    
      func saveCompletion(therapySettings: TherapySettings) {
-         settingsManager.mutateLoopSettings { settings in
-             settings.glucoseTargetRangeSchedule = therapySettings.glucoseTargetRangeSchedule
+ 
+         loopManager.mutateSettings { settings in
 diff --git a/Loop/Loop/Managers/LoopDataManager.swift b/Loop/Loop/Managers/LoopDataManager.swift
-index 30ab8fb2..28f07307 100644
+index c9aef285..d0d2b312 100644
 --- a/Loop/Loop/Managers/LoopDataManager.swift
 +++ b/Loop/Loop/Managers/LoopDataManager.swift
-@@ -1684,7 +1684,7 @@ extension LoopDataManager: ManualDoseViewModelDelegate {
-     var settings: StoredSettings {
-         settingsProvider.settings
+@@ -244,6 +244,10 @@ final class LoopDataManager {
+         lockedSettings.value
      }
--    
-+
-     var scheduleOverride: TemporaryScheduleOverride? {
-         temporaryPresetsManager.scheduleOverride
-     }
+ 
++    func updateCurrentProfileName () {
++        notify(forChange: .preferences)
++    }
++    
+     func mutateSettings(_ changes: (_ settings: inout LoopSettings) -> Void) {
+         var oldValue: LoopSettings!
+         let newValue = lockedSettings.mutate { settings in
 diff --git a/Loop/Loop/Views/SettingsView.swift b/Loop/Loop/Views/SettingsView.swift
-index 1faefbc5..737acf28 100644
+index 9f9e3aa0..c1c9ea87 100644
 --- a/Loop/Loop/Views/SettingsView.swift
 +++ b/Loop/Loop/Views/SettingsView.swift
-@@ -55,6 +55,7 @@ struct SettingsView: View {
+@@ -50,6 +50,7 @@ public struct SettingsView: View {
+             }
              
              case favoriteFoods
-             case presets
 +            case profiles
          }
      }
      
-@@ -155,6 +156,9 @@ struct SettingsView: View {
-                         }
-                     case .favoriteFoods:
-                         FavoriteFoodsView(insightsDelegate: viewModel.favoriteFoodInsightsDelegate)
-+                    case .profiles:
-+                        ProfileView(viewModel: ProfileViewModel(therapySettings: self.viewModel.therapySettings(),
-+                                                                delegate: self.viewModel.therapySettingsViewModelDelegate))
-                     }
+@@ -119,6 +120,19 @@ public struct SettingsView: View {
+                 switch sheet {
+                 case .favoriteFoods:
+                     FavoriteFoodsView()
++                case .profiles:
++                    ProfileView(viewModel: ProfileViewModel(therapySettings: self.viewModel.therapySettings(),
++                                                            sensitivityOverridesEnabled: FeatureFlags.sensitivityOverridesEnabled,
++                                                            adultChildInsulinModelSelectionEnabled: FeatureFlags.adultChildInsulinModelSelectionEnabled,
++                                                            delegate: self.viewModel.therapySettingsViewModelDelegate))
++                    .environmentObject(displayGlucosePreference)
++                    .environment(\.dismissAction, self.dismiss)
++                    .environment(\.appName, self.appName)
++                    .environment(\.chartColorPalette, .primary)
++                    .environment(\.carbTintColor, self.carbTintColor)
++                    .environment(\.glucoseTintColor, self.glucoseTintColor)
++                    .environment(\.guidanceColors, self.guidanceColors)
++                    .environment(\.insulinTintColor, self.insulinTintColor)
                  }
-                 .environmentObject(displayGlucosePreference)
-@@ -416,6 +420,11 @@ extension SettingsView {
-                 .accessibilityIdentifier("button_TherapySettings")
+             }
+         }
+@@ -279,6 +293,11 @@ extension SettingsView {
+                             descriptiveText: NSLocalizedString("Diabetes Treatment", comment: "Descriptive text for Therapy Settings"))
              }
  
 +            LargeButton(action: { sheet = .profiles },
@@ -65,45 +75,50 @@ index 1faefbc5..737acf28 100644
              }
 Submodule LoopKit contains modified content
 diff --git a/LoopKit/LoopKit.xcodeproj/project.pbxproj b/LoopKit/LoopKit.xcodeproj/project.pbxproj
-index cc88ad17..c543b73a 100644
+index e4423ce6..89045896 100644
 --- a/LoopKit/LoopKit.xcodeproj/project.pbxproj
 +++ b/LoopKit/LoopKit.xcodeproj/project.pbxproj
-@@ -7,6 +7,12 @@
- 	objects = {
- 
- /* Begin PBXBuildFile section */
+@@ -873,6 +873,12 @@
+ 		D1A0B000000000000000000C /* ModelMappingv4v5Tov6Policy.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1A0B0000000000000000007 /* ModelMappingv4v5Tov6Policy.swift */; };
+ 		D1A0B000000000000000000D /* ModelMappingv4v5Tov6Policy.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1A0B0000000000000000007 /* ModelMappingv4v5Tov6Policy.swift */; };
+ 		D1A0B0000000000000000081 /* PersistenceControllerMigrationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1A0B0000000000000000080 /* PersistenceControllerMigrationTests.swift */; };
 +		DD508E062A17712D00EEF8FD /* ProfileViewModel+FileManagement.swift in Sources */ = {isa = PBXBuildFile; fileRef = DD508E052A17712D00EEF8FD /* ProfileViewModel+FileManagement.swift */; };
 +		DD508E082A17763700EEF8FD /* NewProfileEditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = DD508E072A17763700EEF8FD /* NewProfileEditor.swift */; };
 +		DD7122612A1D2AA4004FE653 /* ProfilePreviewView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DD7122602A1D2AA4004FE653 /* ProfilePreviewView.swift */; };
 +		DDAF746729F422C600719F0A /* ProfileView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DDAF746629F422C600719F0A /* ProfileView.swift */; };
 +		DDAF746929F4234000719F0A /* ProfileViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = DDAF746829F4234000719F0A /* ProfileViewModel.swift */; };
 +		DDCFC91E2AA9F702003DE656 /* RenameProfileEditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = DDCFC91D2AA9F702003DE656 /* RenameProfileEditor.swift */; };
- 		9D3D2DA3B9824EF48981F0E4 /* StoredInsulinModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1CAB9E826A3254800A57273 /* StoredInsulinModel.swift */; };
- 		485ACF65C30744BFBC979CEF /* NotificationSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = A985464E251449FE0099C1A6 /* NotificationSettings.swift */; };
- 		2383C3D7967B4602B8EB4A5B /* SettingsObject+CoreDataProperties.swift in Sources */ = {isa = PBXBuildFile; fileRef = A912BE2A245B9E8600CBE199 /* SettingsObject+CoreDataProperties.swift */; };
-@@ -1065,6 +1071,12 @@
- /* End PBXCopyFilesBuildPhase section */
- 
- /* Begin PBXFileReference section */
+ 		E9077D2724ACD59F0066A88D /* InformationView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E9077D2624ACD59F0066A88D /* InformationView.swift */; };
+ 		E9077D2A24ACDE2C0066A88D /* CorrectionRangeInformationView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E9077D2924ACDE2C0066A88D /* CorrectionRangeInformationView.swift */; };
+ 		E9086B2924B39EDC0062F5C8 /* ChartsTableViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = E9086B2824B39EDC0062F5C8 /* ChartsTableViewController.swift */; };
+@@ -1813,6 +1819,12 @@
+ 		D1A0B0000000000000000006 /* Modelv5ToModelv6.xcmappingmodel */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcmappingmodel; path = Modelv5ToModelv6.xcmappingmodel; sourceTree = "<group>"; };
+ 		D1A0B0000000000000000007 /* ModelMappingv4v5Tov6Policy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ModelMappingv4v5Tov6Policy.swift; sourceTree = "<group>"; };
+ 		D1A0B0000000000000000080 /* PersistenceControllerMigrationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PersistenceControllerMigrationTests.swift; sourceTree = "<group>"; };
 +		DD508E052A17712D00EEF8FD /* ProfileViewModel+FileManagement.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ProfileViewModel+FileManagement.swift"; sourceTree = "<group>"; };
 +		DD508E072A17763700EEF8FD /* NewProfileEditor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NewProfileEditor.swift; sourceTree = "<group>"; };
 +		DD7122602A1D2AA4004FE653 /* ProfilePreviewView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfilePreviewView.swift; sourceTree = "<group>"; };
 +		DDAF746629F422C600719F0A /* ProfileView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfileView.swift; sourceTree = "<group>"; };
 +		DDAF746829F4234000719F0A /* ProfileViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfileViewModel.swift; sourceTree = "<group>"; };
 +		DDCFC91D2AA9F702003DE656 /* RenameProfileEditor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RenameProfileEditor.swift; sourceTree = "<group>"; };
- 		D1A0B0000000000000000080 /* PersistenceControllerMigrationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PersistenceControllerMigrationTests.swift; sourceTree = "<group>"; };
- 		142CB75C2A60C01E0075748A /* ListButtonStyle.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = ListButtonStyle.swift; sourceTree = "<group>"; };
- 		142CB7602A60C0440075748A /* FavoriteFood.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = FavoriteFood.swift; sourceTree = "<group>"; };
-@@ -2971,6 +2983,8 @@
+ 		E9077D2624ACD59F0066A88D /* InformationView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InformationView.swift; sourceTree = "<group>"; };
+ 		E9077D2924ACDE2C0066A88D /* CorrectionRangeInformationView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CorrectionRangeInformationView.swift; sourceTree = "<group>"; };
+ 		E9086B2824B39EDC0062F5C8 /* ChartsTableViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChartsTableViewController.swift; sourceTree = "<group>"; };
+@@ -3009,11 +3021,13 @@
+ 			isa = PBXGroup;
+ 			children = (
+ 				B455F3A325FF7FF0000ED456 /* CorrectionRangeOverridesEditorViewModel.swift */,
++				DDAF746829F4234000719F0A /* ProfileViewModel.swift */,
+ 				B4B7C1BB2604E3FC007379F6 /* CorrectionRangeScheduleEditorViewModel.swift */,
+ 				B4D4C20C25F95A8700DA809D /* DisplayGlucosePreference.swift */,
  				B455F48025FF9A8B000ED456 /* InsulinSensitivityScheduleEditorViewModel.swift */,
  				B455F2A125FBE985000ED456 /* SuspendThresholdEditorViewModel.swift */,
  				1D1FCE2424BD42EF000300A8 /* TherapySettingsViewModel.swift */,
-+				DDAF746829F4234000719F0A /* ProfileViewModel.swift */,
 +				DD508E052A17712D00EEF8FD /* ProfileViewModel+FileManagement.swift */,
  			);
  			path = ViewModels;
  			sourceTree = "<group>";
-@@ -3146,6 +3160,10 @@
+@@ -3201,6 +3215,10 @@
  				E96DCB5924AF74AC007117BC /* SuspendThresholdEditor.swift */,
  				1D1FCE2A24BE704A000300A8 /* TherapySetting+Settings.swift */,
  				1D1A019D24B678BF0077D86E /* TherapySettingsView.swift */,
@@ -114,25 +129,56 @@ index cc88ad17..c543b73a 100644
  			);
  			path = "Settings Editors";
  			sourceTree = "<group>";
-@@ -3815,6 +3833,12 @@
+@@ -3910,6 +3928,7 @@
  				E9086B4824B5405E0062F5C8 /* ChartAxisValueDoubleUnit.swift in Sources */,
  				B429D66C24BF7204003E1B4A /* GlucoseTrend.swift in Sources */,
  				432CF86720D76AB90066B889 /* SettingsTableViewCell.swift in Sources */,
-+				DDAF746729F422C600719F0A /* ProfileView.swift in Sources */,
-+				DDAF746929F4234000719F0A /* ProfileViewModel.swift in Sources */,
-+				DD508E062A17712D00EEF8FD /* ProfileViewModel+FileManagement.swift in Sources */,
 +				DD508E082A17763700EEF8FD /* NewProfileEditor.swift in Sources */,
-+				DD7122612A1D2AA4004FE653 /* ProfilePreviewView.swift in Sources */,
-+				DDCFC91E2AA9F702003DE656 /* RenameProfileEditor.swift in Sources */,
  				898B4E7B246DC6A70053C484 /* CorrectionRangeScheduleEditor.swift in Sources */,
+ 				E9E5E56A24D5CCE800B5DFFE /* OverrideViewCell.swift in Sources */,
  				892A5DB42231E191008961AB /* LevelMaskView.swift in Sources */,
- 				892A5DA02231E130008961AB /* CompletionNotifying.swift in Sources */,
+@@ -3919,6 +3938,7 @@
+ 				B43D69D62A26642300DF0925 /* DemoPlaceHolderView.swift in Sources */,
+ 				E949E38F24B3711E00024DA0 /* InsulinModelInformationView.swift in Sources */,
+ 				895FE08B22011F0C00FCF18A /* EmojiInputHeaderView.swift in Sources */,
++				DDCFC91E2AA9F702003DE656 /* RenameProfileEditor.swift in Sources */,
+ 				895FE08322011F0C00FCF18A /* OverrideSelectionFooterView.swift in Sources */,
+ 				89AF78C22447E353002B4FCC /* Splat.swift in Sources */,
+ 				893C9F8C2447DBD900CD4185 /* CardBuilder.swift in Sources */,
+@@ -3969,9 +3989,11 @@
+ 				E9C58A6E24DA65E400487A17 /* HistoricalOverrideDetailView.swift in Sources */,
+ 				895FE08222011F0C00FCF18A /* LabeledTextFieldTableViewCell.swift in Sources */,
+ 				B43DA44224D9CD8500CAFF4E /* Environment+Colors.swift in Sources */,
++				DD508E062A17712D00EEF8FD /* ProfileViewModel+FileManagement.swift in Sources */,
+ 				892A5DB22231E191008961AB /* LoadingTableViewCell.swift in Sources */,
+ 				B4D3D4AD25B8A94E0085BA0F /* DisplayGlucoseUnitObserver.swift in Sources */,
+ 				A9D3FF102A6C19CA000C891D /* ChartAxisValueDoubleLog.swift in Sources */,
++				DD7122612A1D2AA4004FE653 /* ProfilePreviewView.swift in Sources */,
+ 				E96DCB5A24AF74AC007117BC /* SuspendThresholdEditor.swift in Sources */,
+ 				E96DCB5824AEF50F007117BC /* SuspendThresholdInformationView.swift in Sources */,
+ 				A9D3FF0C2A6C198C000C891D /* CollectionType.swift in Sources */,
+@@ -4047,6 +4069,7 @@
+ 				E93C86B624D08CAD0073089B /* InsulinSensitivityInformationView.swift in Sources */,
+ 				C18733AF29B9492300519CDF /* Collection.swift in Sources */,
+ 				892A5DA22231E137008961AB /* HUDProvider.swift in Sources */,
++				DDAF746929F4234000719F0A /* ProfileViewModel.swift in Sources */,
+ 				898E6E6C224194060019E459 /* UIColor.swift in Sources */,
+ 				43BA717D201EE7090058961E /* GlucoseRangeTableViewCell.swift in Sources */,
+ 				B455F3A425FF7FF0000ED456 /* CorrectionRangeOverridesEditorViewModel.swift in Sources */,
+@@ -4073,6 +4096,7 @@
+ 				1D1065E9282DC54700026A70 /* VideoPlayView.swift in Sources */,
+ 				E99A132E2557548300D3F5B3 /* SegmentedGaugeBar.swift in Sources */,
+ 				B455F31825FBEC5F000ED456 /* SuspendThresholdEditorViewModel.swift in Sources */,
++				DDAF746729F422C600719F0A /* ProfileView.swift in Sources */,
+ 				892A5DB32231E191008961AB /* LevelHUDView.swift in Sources */,
+ 				B41A60B223D1DBC700636320 /* UIFont.swift in Sources */,
+ 				B41A60AF23D1DB5B00636320 /* TableViewTitleLabel.swift in Sources */,
 diff --git a/LoopKit/LoopKitUI/ViewModels/ProfileViewModel+FileManagement.swift b/LoopKit/LoopKitUI/ViewModels/ProfileViewModel+FileManagement.swift
 new file mode 100644
-index 00000000..cd8d48b8
+index 00000000..74724fb7
 --- /dev/null
 +++ b/LoopKit/LoopKitUI/ViewModels/ProfileViewModel+FileManagement.swift
-@@ -0,0 +1,409 @@
+@@ -0,0 +1,408 @@
 +//
 +//  ProfileViewModel+FileManagement.swift
 +//  LoopKitUI
@@ -143,7 +189,6 @@ index 00000000..cd8d48b8
 +
 +import LoopKit
 +import HealthKit
-+import LoopAlgorithm
 +
 +public enum ProfileValidationError: Error, LocalizedError {
 +    case fileLoadError
@@ -374,7 +419,7 @@ index 00000000..cd8d48b8
 +                    switch result {
 +                    case .success(let syncedSchedule):
 +                        DispatchQueue.main.async {
-+                            let unit = self?.therapySettings.glucoseTargetRangeSchedule?.unit ?? LoopUnit.milligramsPerDeciliter
++                            let unit = self?.therapySettings.glucoseTargetRangeSchedule?.unit ?? HKUnit.milligramsPerDeciliter
 +                            self?.saveCorrectionRange(range: profile.correctionRange.schedule(for: unit)! )
 +                            self?.saveCarbRatioSchedule(carbRatioSchedule: profile.carbRatioSchedule)
 +                            self?.saveBasalRates(basalRates: syncedSchedule)
@@ -438,8 +483,8 @@ index 00000000..cd8d48b8
 +
 +        // Checking Correction Range Schedule
 +        for item in profile.correctionRange.items {
-+            let minValue = LoopQuantity(unit: .milligramsPerDeciliter, doubleValue: item.value.minValue)
-+            let maxValue = LoopQuantity(unit: .milligramsPerDeciliter, doubleValue: item.value.maxValue)
++            let minValue = HKQuantity(unit: .milligramsPerDeciliter, doubleValue: item.value.minValue)
++            let maxValue = HKQuantity(unit: .milligramsPerDeciliter, doubleValue: item.value.maxValue)
 +
 +            if !(Guardrail.correctionRange.absoluteBounds.contains(minValue) && Guardrail.correctionRange.absoluteBounds.contains(maxValue)) {
 +                return .failure(.correctionRangeError)
@@ -448,7 +493,7 @@ index 00000000..cd8d48b8
 +
 +        // Checking Insulin Sensitivity Schedule
 +        for item in profile.insulinSensitivitySchedule.items {
-+            let value = LoopQuantity(unit: .milligramsPerDeciliterPerInternationalUnit, doubleValue: item.value)
++            let value = HKQuantity(unit: HKUnit.milligramsPerDeciliter.unitDivided(by: .internationalUnit()), doubleValue: item.value)
 +
 +            if !Guardrail.insulinSensitivity.absoluteBounds.contains(value) {
 +                return .failure(.insulinSensitivityError)
@@ -457,7 +502,7 @@ index 00000000..cd8d48b8
 +
 +        // Checking Carb Ratio Schedule
 +        for item in profile.carbRatioSchedule.items {
-+            let value = LoopQuantity(unit: .gramsPerUnit, doubleValue: item.value)
++            let value = HKQuantity(unit: .gramsPerUnit, doubleValue: item.value)
 +
 +            if !Guardrail.carbRatio.absoluteBounds.contains(value) {
 +                return .failure(.carbRatioError)
@@ -515,14 +560,14 @@ index 00000000..cd8d48b8
 +        guard let currentProfileName = self.currentProfileName,
 +              let currentProfileReference = profiles.first(where: { $0.name == currentProfileName }),
 +              let profile = try? getProfile(from: currentProfileReference),
-+              let therapyGlucoseSchedule = therapySettings.glucoseTargetRangeSchedule?.schedule(for: LoopUnit.milligramsPerDeciliter),
-+              let therapyInsulinSensitivitySchedule = therapySettings.insulinSensitivitySchedule?.schedule(for: LoopUnit.milligramsPerDeciliter) else {
++              let therapyGlucoseSchedule = therapySettings.glucoseTargetRangeSchedule?.schedule(for: HKUnit.milligramsPerDeciliter),
++              let therapyInsulinSensitivitySchedule = therapySettings.insulinSensitivitySchedule?.schedule(for: HKUnit.milligramsPerDeciliter) else {
 +            return false // No current profile set or profile not found or schedules not available
 +        }
 +        
 +        var isOutOfSync = false
 +        
-+        if !isCorrectionRangeEqual(a: therapyGlucoseSchedule, b: profile.correctionRange.schedule(for: LoopUnit.milligramsPerDeciliter)!) {
++        if !isCorrectionRangeEqual(a: therapyGlucoseSchedule, b: profile.correctionRange.schedule(for: HKUnit.milligramsPerDeciliter)!) {
 +            print("Glucose target range schedule differs")
 +            isOutOfSync = true
 +        }
@@ -534,7 +579,7 @@ index 00000000..cd8d48b8
 +            print("Basal rate schedule differs")
 +            isOutOfSync = true
 +        }
-+        if !isInsulinSensitivityScheduleEqual(a: therapyInsulinSensitivitySchedule, b: profile.insulinSensitivitySchedule.schedule(for: LoopUnit.milligramsPerDeciliter)!) {
++        if !isInsulinSensitivityScheduleEqual(a: therapyInsulinSensitivitySchedule, b: profile.insulinSensitivitySchedule.schedule(for: HKUnit.milligramsPerDeciliter)!) {
 +            print("Insulin sensitivity schedule differs")
 +            isOutOfSync = true
 +        }
@@ -635,17 +680,17 @@ index 00000000..a48fa667
 +    }
 +}
 diff --git a/LoopKit/LoopKitUI/ViewModels/TherapySettingsViewModel.swift b/LoopKit/LoopKitUI/ViewModels/TherapySettingsViewModel.swift
-index 81be1865..913c82ac 100644
+index 3650ef60..c5c1dc01 100644
 --- a/LoopKit/LoopKitUI/ViewModels/TherapySettingsViewModel.swift
 +++ b/LoopKit/LoopKitUI/ViewModels/TherapySettingsViewModel.swift
 @@ -16,6 +16,7 @@ public protocol TherapySettingsViewModelDelegate: AnyObject {
-     func syncDeliveryLimits(deliveryLimits: DeliveryLimits) async throws -> DeliveryLimits
+     func syncDeliveryLimits(deliveryLimits: DeliveryLimits, completion: @escaping (Result<DeliveryLimits, Error>) -> Void)
      func saveCompletion(therapySettings: TherapySettings)
      func pumpSupportedIncrements() -> PumpSupportedIncrements?
 +    func updateCurrentProfileName()
  }
  
- @Observable
+ public class TherapySettingsViewModel: ObservableObject {
 diff --git a/LoopKit/LoopKitUI/Views/Settings Editors/NewProfileEditor.swift b/LoopKit/LoopKitUI/Views/Settings Editors/NewProfileEditor.swift
 new file mode 100644
 index 00000000..446910e4
@@ -733,10 +778,10 @@ index 00000000..446910e4
 +}
 diff --git a/LoopKit/LoopKitUI/Views/Settings Editors/ProfilePreviewView.swift b/LoopKit/LoopKitUI/Views/Settings Editors/ProfilePreviewView.swift
 new file mode 100644
-index 00000000..3566055d
+index 00000000..6de3598f
 --- /dev/null
 +++ b/LoopKit/LoopKitUI/Views/Settings Editors/ProfilePreviewView.swift	
-@@ -0,0 +1,334 @@
+@@ -0,0 +1,326 @@
 +//
 +//  ProfilePreviewView.swift
 +//  LoopKitUI
@@ -749,7 +794,6 @@ index 00000000..3566055d
 +import SwiftUI
 +import HealthKit
 +import LoopKit
-+import LoopAlgorithm
 +
 +enum ActiveAlert {
 +    case load
@@ -1035,19 +1079,12 @@ index 00000000..3566055d
 +// MARK: Utilities
 +extension ProfilePreviewView {
 +
-+    private var glucoseUnit: LoopUnit {
++    private var glucoseUnit: HKUnit {
 +        displayGlucosePreference.unit
 +    }
 +
-+    private var sensitivityUnit: LoopUnit {
-+        switch glucoseUnit {
-+        case .milligramsPerDeciliter:
-+            return .milligramsPerDeciliterPerInternationalUnit
-+        case .millimolesPerLiter:
-+            return .millimolesPerLiterPerInternationalUnit
-+        default:
-+            return .milligramsPerDeciliterPerInternationalUnit
-+        }
++    private var sensitivityUnit: HKUnit {
++        glucoseUnit.unitDivided(by: .internationalUnit())
 +    }
 +
 +    private func card<Content>(for therapySetting: TherapySetting, @ViewBuilder content: @escaping () -> Content) -> Card where Content: View {
@@ -1073,10 +1110,10 @@ index 00000000..3566055d
 +}
 diff --git a/LoopKit/LoopKitUI/Views/Settings Editors/ProfileView.swift b/LoopKit/LoopKitUI/Views/Settings Editors/ProfileView.swift
 new file mode 100644
-index 00000000..a1f35678
+index 00000000..1c6244a4
 --- /dev/null
 +++ b/LoopKit/LoopKitUI/Views/Settings Editors/ProfileView.swift	
-@@ -0,0 +1,172 @@
+@@ -0,0 +1,173 @@
 +//
 +//  ProfileView.swift
 +//  LoopKitUI
@@ -1234,10 +1271,11 @@ index 00000000..a1f35678
 +    static let preview_therapySettings = TherapySettings(
 +        glucoseTargetRangeSchedule: GlucoseRangeSchedule(unit: .milligramsPerDeciliter, dailyItems: preview_glucoseScheduleItems),
 +        correctionRangeOverrides: CorrectionRangeOverrides(preMeal: DoubleRange(88...99),
++                                                           workout: DoubleRange(99...111),
 +                                                           unit: .milligramsPerDeciliter),
 +        maximumBolus: 4,
 +        suspendThreshold: GlucoseThreshold.init(unit: .milligramsPerDeciliter, value: 60),
-+        insulinSensitivitySchedule: InsulinSensitivitySchedule(unit: .milligramsPerDeciliterPerInternationalUnit, dailyItems: []),
++        insulinSensitivitySchedule: InsulinSensitivitySchedule(unit: HKUnit.milligramsPerDeciliter.unitDivided(by: HKUnit.internationalUnit()), dailyItems: []),
 +        carbRatioSchedule: nil,
 +        basalRateSchedule: BasalRateSchedule(dailyItems: [RepeatingScheduleValue(startTime: 0, value: 0.2), RepeatingScheduleValue(startTime: 1800, value: 0.75)]))
 +    
@@ -1349,10 +1387,10 @@ index 00000000..8fd26665
 +}
 Submodule LoopOnboarding contains modified content
 diff --git a/LoopOnboarding/LoopOnboardingKitUI/View Controllers/OnboardingUICoordinator.swift b/LoopOnboarding/LoopOnboardingKitUI/View Controllers/OnboardingUICoordinator.swift
-index 1ddc82b..54421a1 100644
+index cc61f2d..6462e2c 100644
 --- a/LoopOnboarding/LoopOnboardingKitUI/View Controllers/OnboardingUICoordinator.swift	
 +++ b/LoopOnboarding/LoopOnboardingKitUI/View Controllers/OnboardingUICoordinator.swift	
-@@ -381,6 +381,9 @@ extension OnboardingUICoordinator: TherapySettingsViewModelDelegate {
+@@ -379,6 +379,9 @@ extension OnboardingUICoordinator: TherapySettingsViewModelDelegate {
              maximumBasalScheduleEntryCount: maximumBasalScheduleEntryCount
          )
      }
@@ -1364,10 +1402,10 @@ index 1ddc82b..54421a1 100644
  
 Submodule NightscoutService contains modified content
 diff --git a/NightscoutService/NightscoutServiceKit/Extensions/StoredSettings.swift b/NightscoutService/NightscoutServiceKit/Extensions/StoredSettings.swift
-index 3142223..790330a 100644
+index 2adadb9..a1769d8 100644
 --- a/NightscoutService/NightscoutServiceKit/Extensions/StoredSettings.swift
 +++ b/NightscoutService/NightscoutServiceKit/Extensions/StoredSettings.swift
-@@ -93,12 +93,20 @@ extension StoredSettings {
+@@ -94,12 +94,20 @@ extension StoredSettings {
              return nil
          }
  
@@ -1389,7 +1427,7 @@ index 3142223..790330a 100644
 +            store: store,
              settings: loopSettings,
              syncIdentifier: syncIdentifier.uuidString,
-             isAPNSProduction: Bundle.main.isAPNSProductionEnvironment,
+             isAPNSProduction: Bundle.main.isAPNSProductionEnvironment)
 diff --git a/profiles.loopcustomization b/profiles.loopcustomization
 new file mode 100644
 index 0000000..e69de29
