@@ -16,18 +16,18 @@ Loop acknowledges each command through the existing return push (`encrypted_retu
 
 Every devicestatus upload carries `loop.testingDetails.remoteCommands`, a list of the remote command keys this build accepts (`["carbs-delete", "carbs-edit"]`). It is refreshed every loop cycle, so a follower sees it within minutes of the patched build going live. LoopFollow hides the delete and edit actions when the field is absent, which keeps an unpatched Loop from receiving commands it would reject.
 
-Touches Loop, LoopKit and NightscoutService. Generated against LoopWorkspace `dev` (3.14.8). Apply from the LoopWorkspace folder:
+Touches Loop, LoopKit and NightscoutService. Apply from the LoopWorkspace folder:
 
 ```
 git apply --whitespace=nowarn dev_remote_carb_edit.patch
 ```
 
-`nextdev_remote_carb_edit.patch` is the same customization for LoopWorkspace `next-dev`. The selector picks whichever patch applies.
+`dev_remote_carb_edit.patch` is for LoopWorkspace `dev` and `remote_carb_edit.patch` for `main`. The selector picks whichever patch applies.
 
 ## Combining with remote_window
 
 remote_carb_edit and remote_window apply in either order on every branch and give the same tree.
 
-`dev_remote_carb_edit_remote_window.patch` is this customization on top of an earlier remote_window on main or dev. It keeps such a workspace showing remote_carb_edit as applied, so the selector offers only remote_window as an update, and remote_carb_edit stays in place through that update.
+`remote_carb_edit_remote_window.patch` is this customization on top of an earlier remote_window on main. It keeps such a workspace showing remote_carb_edit as applied, so the selector offers only remote_window as an update, and remote_carb_edit stays in place through that update.
 
 With remote_window, `sent-at` is required on bolus and carb commands; delete and edit commands keep remote_carb_edit's own validation and replies.
