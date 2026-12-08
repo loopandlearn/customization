@@ -24,7 +24,7 @@ This is not medical advice. Switching a profile changes the settings Loop doses 
 The earlier version saved profiles as files on the phone, in `Documents/LoopProfile`. The first time the new version runs, it copies those profiles into Loop's settings. Nothing needs to be done by hand. The files stay on the phone unchanged, and each file is copied once: a profile you later edit, rename or delete in the new version stays the way you left it. Loop keeps at most 20 profiles, Default included. Profiles beyond that, with a name that can not be used, or with the name of a profile Loop already has with other values, are not copied, and Loop names them in an alert.
 
 - Names that the new rules do not allow are adjusted: spaces at the start or end are removed, a `.` becomes `,`, a leading `$` is removed, and a profile named Default becomes "Saved Default". If two names end up the same, a number is added.
-- The profile that was loaded last stays active only when its values equal the settings Loop doses with. Otherwise Default, holding the current settings, is active. No settings Loop doses with are changed by the copy.
+- The profile that was loaded last stays active. If you changed a setting after loading it (the earlier version then said "Profile Outdated"), that profile now holds the settings Loop doses with, and the values saved earlier in its file are kept as a separate profile named "Saved" and the profile's name, for example "Saved Weekend". Loop says so in an alert. No settings Loop doses with are changed by the copy.
 - Check the Profiles screen after the update.
 
 ## Going back to an earlier build

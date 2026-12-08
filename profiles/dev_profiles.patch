@@ -841,7 +841,7 @@ index 7f15eedb..4fe782f7 100644
 +    }
 +}
 diff --git a/Loop/Loop/Managers/SettingsManager.swift b/Loop/Loop/Managers/SettingsManager.swift
-index caab4dff..2ed0c245 100644
+index caab4dff..918d9d95 100644
 --- a/Loop/Loop/Managers/SettingsManager.swift
 +++ b/Loop/Loop/Managers/SettingsManager.swift
 @@ -20,6 +20,8 @@ import os.log
@@ -1008,7 +1008,7 @@ index caab4dff..2ed0c245 100644
              }
          }
      }
-@@ -407,6 +469,371 @@ extension SettingsManager: SettingsProvider {
+@@ -407,6 +469,415 @@ extension SettingsManager: SettingsProvider {
      }
  }
  
@@ -1223,7 +1223,10 @@ index caab4dff..2ed0c245 100644
 +    /// file is handled once per set of values: `fileTherapyProfilesHandledKey` holds the fingerprint of every file
 +    /// whose profile is stored or was left out. Names are changed to pass the name rules. A profile beyond the profile
 +    /// limit, with a name that can not be used, or with the name of a stored profile holding other values is named in
-+    /// one alert and left out. The saved active profile becomes active only when its values equal the live settings.
++    /// one alert and left out. The saved active profile becomes active. When its values differ from the live settings it
++    /// holds the live settings, its saved values are kept as a profile named Saved and its name when the profile limit
++    /// allows, and an alert says so; the live settings stay unchanged. When the files are read again, the saved active
++    /// profile becomes active only when its values equal the live settings.
 +    /// After a build without profiles stored the settings, every file is read again and an alert says so.
 +    func importFileTherapyProfilesIfNeeded(alertIssuer: AlertIssuer? = nil, defaults: UserDefaults = .standard) {
 +        guard !fileTherapyProfilesSettled, defaults.string(forKey: Self.therapyProfilesRestorePendingKey) == nil else {
@@ -1252,12 +1255,14 @@ index caab4dff..2ed0c245 100644
 +
 +        let names = Self.importNames(for: saved.map(\.name))
 +        let storedProfiles = settingsStore?.latestSettings?.therapyProfiles ?? []
++        let storedActiveName = settingsStore?.latestSettings?.activeProfileName
 +        var handled = defaults.dictionary(forKey: SettingsManager.fileTherapyProfilesHandledKey) as? [String: String] ?? [:]
 +        if let imported = fileTherapyProfilesImported, let stored = settingsStore?.latestSettings, stored.date >= imported.date {
 +            handled.merge(imported.fingerprints) { $1 }
 +            fileTherapyProfilesImported = nil
 +        }
-+        // A file is handled once its profile is stored, or once it has been left out.
++        // A file is handled once its profile is stored, or once it has been left out. The saved active profile is stored
++        // when it is active and a stored profile holds its values.
 +        var pending: [(fileName: String, profile: TherapyProfile, fingerprint: String)] = []
 +        for (file, name) in zip(savedFiles, names) {
 +            let profile = file.profile.therapyProfile(named: name)
@@ -1265,7 +1270,9 @@ index caab4dff..2ed0c245 100644
 +            guard handled[file.fileName] != fingerprint, fileTherapyProfilesImported?.fingerprints[file.fileName] != fingerprint else {
 +                continue
 +            }
-+            if storedProfiles.contains(where: { $0.name.lowercased() == name.lowercased() && $0.hasSameValues(as: profile) }) {
++            if storedProfiles.contains(where: { $0.name.lowercased() == name.lowercased() && $0.hasSameValues(as: profile) })
++                || (storedActiveName?.lowercased() == name.lowercased() && storedProfiles.contains(where: { $0.hasSameValues(as: profile) }))
++            {
 +                handled[file.fileName] = fingerprint
 +            } else {
 +                pending.append((file.fileName, profile, fingerprint))
@@ -1329,17 +1336,39 @@ index caab4dff..2ed0c245 100644
 +        }
 +
 +        var activeProfileName = loopSettings.activeProfileName
++        let readAgain = defaults.bool(forKey: SettingsManager.fileTherapyProfilesReadAgainKey)
 +        if activeProfileName == nil,
 +           let currentName = defaults.string(forKey: Self.fileTherapyProfileActiveNameKey),
 +           let index = saved.firstIndex(where: { $0.name == currentName }),
 +           imported.contains(names[index]),
-+           let current = profiles.first(where: { $0.name == names[index] }),
-+           current.hasSameValues(as: live)
++           let currentIndex = profiles.firstIndex(where: { $0.name == names[index] })
 +        {
-+            activeProfileName = current.name
++            var current = profiles[currentIndex]
++            if current.hasSameValues(as: live) {
++                activeProfileName = current.name
++            } else if !readAgain {
++                // The earlier version kept its active profile while the therapy settings differed from it. That profile
++                // stays active with the therapy settings in use, and its saved values are kept under another name.
++                let savedValues = current
++                current = live
++                current.name = savedValues.name
++                profiles[currentIndex] = current
++                activeProfileName = current.name
++                var body = String(format: "%1$@ was the active profile in the earlier version of Profiles and is the active profile now. The therapy settings Loop uses differed from the values saved for %1$@, so %1$@ now holds the therapy settings in use. Loop's therapy settings are unchanged.", current.name)
++                if let savedName = Self.savedCopyName(for: savedValues.name, existingNames: profiles.map(\.name)) {
++                    var copy = savedValues
++                    copy.name = savedName
++                    profiles.append(copy)
++                    body += String(format: "\n\nThe values saved earlier for %1$@ are kept as the profile %2$@.", current.name, savedName)
++                } else {
++                    body += String(format: "\n\nThe values saved earlier for %1$@ are not kept as a profile, because Loop keeps at most %2$d profiles. Their file is kept on this phone, in Loop's LoopProfile folder.", current.name, TherapyProfileValidator.maximumProfileCount)
++                }
++                log.default("Profile %{public}@ saved as a file differs from the live settings; it holds the live settings and is active", current.name)
++                issueTherapyProfileAlert(alertIssuer, title: "Active Profile Moved", body: body, alertIdentifier: "fileImportActive")
++            }
 +        }
 +
-+        if defaults.bool(forKey: SettingsManager.fileTherapyProfilesReadAgainKey) {
++        if readAgain {
 +            defaults.removeObject(forKey: SettingsManager.fileTherapyProfilesReadAgainKey)
 +            let body = String(format: "A version of Loop without these profiles has run on this phone, and Loop's settings held no profiles after it. The profiles saved by the earlier version of Profiles were read again from its files:\n\n%1$@\n\nProfiles created, changed or deleted in Settings > Profiles, and all scheduled switches, are not included. Review each profile in Settings > Profiles before you activate it, and set up scheduled switches again if you use them.", imported.joined(separator: "\n"))
 +            issueTherapyProfileAlert(alertIssuer, title: "Profiles Restored", body: body, alertIdentifier: "fileImportReadAgain")
@@ -1351,6 +1380,21 @@ index caab4dff..2ed0c245 100644
 +            settings.therapyProfiles = profiles
 +            settings.activeProfileName = activeProfileName
 +        }
++    }
++
++    /// "Saved" and `name`, shortened and numbered to pass the name rules, or nil when Loop holds the most profiles.
++    private static func savedCopyName(for name: String, existingNames: [String]) -> String? {
++        guard existingNames.count < TherapyProfileValidator.maximumProfileCount else {
++            return nil
++        }
++        let base = String("Saved \(name)".prefix(28)).trimmingCharacters(in: .whitespaces)
++        var unique = base
++        var number = 2
++        while existingNames.contains(where: { $0.caseInsensitiveCompare(unique) == .orderedSame }) {
++            unique = "\(base) \(number)"
++            number += 1
++        }
++        return (try? TherapyProfileValidator.validateName(unique, isDefault: false, existingNames: existingNames)) != nil ? unique : nil
 +    }
 +
 +    /// Names that pass the name rules: trimmed, at most 32 characters, no "." or leading "$", not Default, and unique.
