@@ -1,9 +1,9 @@
 Submodule Loop contains modified content
 diff --git a/Loop/Loop/Managers/LoopDataManager.swift b/Loop/Loop/Managers/LoopDataManager.swift
-index e47ae5af..e8283ebd 100644
+index af3e0884..4ebdb135 100644
 --- a/Loop/Loop/Managers/LoopDataManager.swift
 +++ b/Loop/Loop/Managers/LoopDataManager.swift
-@@ -1251,6 +1251,76 @@ extension LoopDataManager: LoopControl {
+@@ -1281,6 +1281,76 @@ extension LoopDataManager: LoopControl {
      }
  }
  
@@ -120,10 +120,10 @@ index 42eff19f..18975ce1 100644
          let notification = UNMutableNotificationContent()
          /// Notifications should expire after the missed meal is no longer relevant
 diff --git a/Loop/Loop/Managers/ServicesManager.swift b/Loop/Loop/Managers/ServicesManager.swift
-index b557f184..6c5e00c3 100644
+index 2e9a0865..e15979e5 100644
 --- a/Loop/Loop/Managers/ServicesManager.swift
 +++ b/Loop/Loop/Managers/ServicesManager.swift
-@@ -380,6 +380,57 @@ extension ServicesManager: ServiceDelegate {
+@@ -384,6 +384,57 @@ extension ServicesManager: ServiceDelegate {
      }
  }
  
@@ -183,7 +183,7 @@ index b557f184..6c5e00c3 100644
          await alertManager.issueAlert(alert)
 Submodule LoopKit contains modified content
 diff --git a/LoopKit/LoopKit/Service/Remote/RemoteActionDelegate.swift b/LoopKit/LoopKit/Service/Remote/RemoteActionDelegate.swift
-index 8f824906..a51d5c17 100644
+index 73e6f40c..d344daa8 100644
 --- a/LoopKit/LoopKit/Service/Remote/RemoteActionDelegate.swift
 +++ b/LoopKit/LoopKit/Service/Remote/RemoteActionDelegate.swift
 @@ -8,6 +8,12 @@
@@ -201,10 +201,10 @@ index 8f824906..a51d5c17 100644
      func cancelRemoteOverride() async throws
 Submodule NightscoutService contains modified content
 diff --git a/NightscoutService/NightscoutService.xcodeproj/project.pbxproj b/NightscoutService/NightscoutService.xcodeproj/project.pbxproj
-index 8935465..ac2285b 100644
+index 7effe60..9198f65 100644
 --- a/NightscoutService/NightscoutService.xcodeproj/project.pbxproj
 +++ b/NightscoutService/NightscoutService.xcodeproj/project.pbxproj
-@@ -29,12 +29,17 @@
+@@ -30,12 +30,17 @@
  		A941B08729BCB87500F91340 /* RemoteCommandSource.swift in Sources */ = {isa = PBXBuildFile; fileRef = A941B08629BCB87500F91340 /* RemoteCommandSource.swift */; };
  		A941B08929BCB99C00F91340 /* RemoteCommandValidator.swift in Sources */ = {isa = PBXBuildFile; fileRef = A941B08829BCB99C00F91340 /* RemoteCommandValidator.swift */; };
  		A941B09029BD4A9E00F91340 /* CarbRemoteNotification.swift in Sources */ = {isa = PBXBuildFile; fileRef = A941B08B29BD4A9D00F91340 /* CarbRemoteNotification.swift */; };
@@ -222,7 +222,7 @@ index 8935465..ac2285b 100644
  		A941B09B29BD4ACA00F91340 /* OverrideCancelRemoteNotificationTestCase.swift in Sources */ = {isa = PBXBuildFile; fileRef = A941B09729BD4ACA00F91340 /* OverrideCancelRemoteNotificationTestCase.swift */; };
  		A941B09C29BD4ACA00F91340 /* OverrideRemoteNotificationTestCase.swift in Sources */ = {isa = PBXBuildFile; fileRef = A941B09829BD4ACA00F91340 /* OverrideRemoteNotificationTestCase.swift */; };
  		A94DA7642353CF930082E26D /* StoredGlucoseSample.swift in Sources */ = {isa = PBXBuildFile; fileRef = A94DA7632353CF930082E26D /* StoredGlucoseSample.swift */; };
-@@ -48,6 +53,8 @@
+@@ -49,6 +54,8 @@
  		A9AA6E5B29EB072E008FFA78 /* OverrideAction.swift in Sources */ = {isa = PBXBuildFile; fileRef = A9AA6E5A29EB072E008FFA78 /* OverrideAction.swift */; };
  		A9AA6E6329EB07D7008FFA78 /* Action.swift in Sources */ = {isa = PBXBuildFile; fileRef = A9AA6E5D29EB07D6008FFA78 /* Action.swift */; };
  		A9AA6E6429EB07D7008FFA78 /* CarbAction.swift in Sources */ = {isa = PBXBuildFile; fileRef = A9AA6E5E29EB07D6008FFA78 /* CarbAction.swift */; };
@@ -231,7 +231,7 @@ index 8935465..ac2285b 100644
  		A9AA6E6529EB07D7008FFA78 /* OverrideCancelAction.swift in Sources */ = {isa = PBXBuildFile; fileRef = A9AA6E5F29EB07D6008FFA78 /* OverrideCancelAction.swift */; };
  		A9AA6E6629EB07D7008FFA78 /* BolusAction.swift in Sources */ = {isa = PBXBuildFile; fileRef = A9AA6E6029EB07D6008FFA78 /* BolusAction.swift */; };
  		A9B007B322BD6FF7000131DE /* LocalizedString.swift in Sources */ = {isa = PBXBuildFile; fileRef = A9B007B222BD6FF7000131DE /* LocalizedString.swift */; };
-@@ -164,12 +171,17 @@
+@@ -169,12 +176,17 @@
  		A941B08629BCB87500F91340 /* RemoteCommandSource.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = RemoteCommandSource.swift; sourceTree = "<group>"; };
  		A941B08829BCB99C00F91340 /* RemoteCommandValidator.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = RemoteCommandValidator.swift; sourceTree = "<group>"; };
  		A941B08B29BD4A9D00F91340 /* CarbRemoteNotification.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = CarbRemoteNotification.swift; sourceTree = "<group>"; };
@@ -249,7 +249,7 @@ index 8935465..ac2285b 100644
  		A941B09729BD4ACA00F91340 /* OverrideCancelRemoteNotificationTestCase.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = OverrideCancelRemoteNotificationTestCase.swift; sourceTree = "<group>"; };
  		A941B09829BD4ACA00F91340 /* OverrideRemoteNotificationTestCase.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = OverrideRemoteNotificationTestCase.swift; sourceTree = "<group>"; };
  		A94DA7632353CF930082E26D /* StoredGlucoseSample.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StoredGlucoseSample.swift; sourceTree = "<group>"; };
-@@ -185,6 +197,8 @@
+@@ -190,6 +202,8 @@
  		A9AA6E5A29EB072E008FFA78 /* OverrideAction.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = OverrideAction.swift; sourceTree = "<group>"; };
  		A9AA6E5D29EB07D6008FFA78 /* Action.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = Action.swift; sourceTree = "<group>"; };
  		A9AA6E5E29EB07D6008FFA78 /* CarbAction.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = CarbAction.swift; sourceTree = "<group>"; };
@@ -258,7 +258,7 @@ index 8935465..ac2285b 100644
  		A9AA6E5F29EB07D6008FFA78 /* OverrideCancelAction.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = OverrideCancelAction.swift; sourceTree = "<group>"; };
  		A9AA6E6029EB07D6008FFA78 /* BolusAction.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = BolusAction.swift; sourceTree = "<group>"; };
  		A9B007B222BD6FF7000131DE /* LocalizedString.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalizedString.swift; sourceTree = "<group>"; };
-@@ -322,6 +336,9 @@
+@@ -331,6 +345,9 @@
  				A91BAC2B22BC691A00ABF1BB /* Info.plist */,
  				A941B09529BD4AC900F91340 /* BolusRemoteNotificationTestCase.swift */,
  				A941B09629BD4ACA00F91340 /* CarbRemoteNotificationTestCase.swift */,
@@ -268,7 +268,7 @@ index 8935465..ac2285b 100644
  				A95F887426C694E900D8A009 /* OTPManagerTestCase.swift */,
  				A941B09729BD4ACA00F91340 /* OverrideCancelRemoteNotificationTestCase.swift */,
  				A941B09829BD4ACA00F91340 /* OverrideRemoteNotificationTestCase.swift */,
-@@ -364,6 +381,8 @@
+@@ -376,6 +393,8 @@
  			children = (
  				A941B08C29BD4A9D00F91340 /* BolusRemoteNotification.swift */,
  				A941B08B29BD4A9D00F91340 /* CarbRemoteNotification.swift */,
@@ -277,7 +277,7 @@ index 8935465..ac2285b 100644
  				A941B08D29BD4A9E00F91340 /* OverrideCancelRemoteNotification.swift */,
  				A941B08F29BD4A9E00F91340 /* OverrideRemoteNotification.swift */,
  				A941B08E29BD4A9E00F91340 /* RemoteNotification.swift */,
-@@ -418,6 +437,8 @@
+@@ -430,6 +449,8 @@
  				A9AA6E5D29EB07D6008FFA78 /* Action.swift */,
  				A9AA6E6029EB07D6008FFA78 /* BolusAction.swift */,
  				A9AA6E5E29EB07D6008FFA78 /* CarbAction.swift */,
@@ -286,7 +286,7 @@ index 8935465..ac2285b 100644
  				A9AA6E5A29EB072E008FFA78 /* OverrideAction.swift */,
  				A9AA6E5F29EB07D6008FFA78 /* OverrideCancelAction.swift */,
  			);
-@@ -719,12 +740,16 @@
+@@ -732,12 +753,16 @@
  				A993990322BC7095005E39D3 /* NightscoutService.swift in Sources */,
  				A934B6162358F42A00949C8B /* StoredDosingDecision.swift in Sources */,
  				A9AA6E6429EB07D7008FFA78 /* CarbAction.swift in Sources */,
@@ -303,7 +303,7 @@ index 8935465..ac2285b 100644
  				A94DA7642353CF930082E26D /* StoredGlucoseSample.swift in Sources */,
  				A941B09429BD4A9F00F91340 /* OverrideRemoteNotification.swift in Sources */,
  				C1E703642506BE9400DAB534 /* ObjectIdCache.swift in Sources */,
-@@ -756,6 +781,9 @@
+@@ -769,6 +794,9 @@
  			buildActionMask = 2147483647;
  			files = (
  				A941B09A29BD4ACA00F91340 /* CarbRemoteNotificationTestCase.swift in Sources */,
@@ -314,7 +314,7 @@ index 8935465..ac2285b 100644
  				A941B09929BD4ACA00F91340 /* BolusRemoteNotificationTestCase.swift in Sources */,
  				A941B09B29BD4ACA00F91340 /* OverrideCancelRemoteNotificationTestCase.swift in Sources */,
 diff --git a/NightscoutService/NightscoutServiceKit/Extensions/StoredDosingDecision.swift b/NightscoutService/NightscoutServiceKit/Extensions/StoredDosingDecision.swift
-index 6b60566..63b5246 100644
+index ab222cf..44120f2 100644
 --- a/NightscoutService/NightscoutServiceKit/Extensions/StoredDosingDecision.swift
 +++ b/NightscoutService/NightscoutServiceKit/Extensions/StoredDosingDecision.swift
 @@ -179,6 +179,7 @@ extension StoredDosingDecision {
@@ -322,11 +322,11 @@ index 6b60566..63b5246 100644
                                     failureReason: automaticDoseDecision?.loopStatusFailureReason,
                                     failureCode: automaticDoseDecision?.errors.first?.id,
 +                                   testingDetails: ["remoteCommands": RemoteNotificationCapabilities.supported],
-                                    algorithmExperiments: (automaticDoseDecision?.algorithmExperiments ?? algorithmExperiments)?.map { $0.jsonObject }),
+                                    algorithmExperiments: (automaticDoseDecision?.algorithmExperiments ?? algorithmExperiments)?.map { $0.jsonObject },
+                                    build: loopStatusBuild),
              overrideStatus: overrideStatus)
-     }
 diff --git a/NightscoutService/NightscoutServiceKit/NightscoutService.swift b/NightscoutService/NightscoutServiceKit/NightscoutService.swift
-index 9ae01e0..7036193 100644
+index 07447a6..ee8fc33 100644
 --- a/NightscoutService/NightscoutServiceKit/NightscoutService.swift
 +++ b/NightscoutService/NightscoutServiceKit/NightscoutService.swift
 @@ -23,7 +23,7 @@ public final class NightscoutService: Service {
@@ -338,7 +338,7 @@ index 9ae01e0..7036193 100644
  
      public weak var serviceDelegate: ServiceDelegate?
      
-@@ -479,6 +479,7 @@ extension NightscoutService: RemoteCommandSourceV1Delegate {
+@@ -512,6 +512,7 @@ extension NightscoutService: RemoteCommandSourceV1Delegate {
              os_log("Return notification info available, will send response after command processing", log: .default, type: .info)
          }
          
@@ -346,7 +346,7 @@ index 9ae01e0..7036193 100644
          var commandType: RemoteNotificationResponseManager.CommandType = .bolus // Default, will be set in switch
          var success = false
          var message = ""
-@@ -517,6 +518,26 @@ extension NightscoutService: RemoteCommandSourceV1Delegate {
+@@ -550,6 +551,26 @@ extension NightscoutService: RemoteCommandSourceV1Delegate {
                  )
                  success = true
                  message = String(format: "Carbs entry of %.1f g delivered successfully", carbCommand.amountInGrams)
@@ -373,7 +373,7 @@ index 9ae01e0..7036193 100644
              }
          } catch {
              message = "Command failed: \(error.localizedDescription)"
-@@ -526,7 +547,8 @@ extension NightscoutService: RemoteCommandSourceV1Delegate {
+@@ -559,7 +580,8 @@ extension NightscoutService: RemoteCommandSourceV1Delegate {
                      to: returnInfo,
                      commandType: commandType,
                      success: false,
@@ -383,7 +383,7 @@ index 9ae01e0..7036193 100644
                  )
              }
              throw error
-@@ -538,7 +560,8 @@ extension NightscoutService: RemoteCommandSourceV1Delegate {
+@@ -571,7 +593,8 @@ extension NightscoutService: RemoteCommandSourceV1Delegate {
                  to: returnInfo,
                  commandType: commandType,
                  success: success,
