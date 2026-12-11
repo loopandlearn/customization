@@ -16,22 +16,18 @@ Loop acknowledges each command through the existing return push (`encrypted_retu
 
 Every devicestatus upload carries `loop.testingDetails.remoteCommands`, a list of the remote command keys this build accepts (`["carbs-delete", "carbs-edit"]`). It is refreshed every loop cycle, so a follower sees it within minutes of the patched build going live. LoopFollow hides the delete and edit actions when the field is absent, which keeps an unpatched Loop from receiving commands it would reject.
 
-Touches Loop, LoopKit and NightscoutService. Generated against LoopWorkspace `dev` (3.14.8). Apply from the LoopWorkspace folder:
+Touches Loop, LoopKit and NightscoutService. Apply from the LoopWorkspace folder:
 
 ```
 git apply --whitespace=nowarn dev_remote_carb_edit.patch
 ```
 
-`nextdev_remote_carb_edit.patch` is the same customization for LoopWorkspace `next-dev`. The selector picks whichever patch applies.
+`dev_remote_carb_edit.patch` is for LoopWorkspace `dev` and `remote_carb_edit.patch` for `main`. The selector picks whichever patch applies.
 
 ## Combining with remote_window
 
-- `dev_remote_carb_edit_remote_window.patch`: this customization applied on top of `remote_window/remote_window.patch` (main) or `remote_window/dev_remote_window.patch` (dev).
-- `remote_window/remote_window_remote_carb_edit.patch`: remote_window applied on top of `dev_remote_carb_edit.patch` on main.
-- `remote_window/dev_remote_window_remote_carb_edit.patch`: the same on dev.
+remote_carb_edit and remote_window apply in either order on every branch and give the same tree.
 
-Both orders produce the same tree. The selector script tries each folder's patches in sorted order and uses the first one that applies, so choosing both customizations picks the right file whichever is applied first. Applying by hand, use the plain patch for the first customization and the combined one for the second.
+`remote_carb_edit_remote_window.patch` is this customization on top of an earlier remote_window on main. It keeps such a workspace showing remote_carb_edit as applied, so the selector offers only remote_window as an update, and remote_carb_edit stays in place through that update.
 
-On `next-dev` there are no combined patches: `nextdev_remote_carb_edit.patch` and `remote_window/nextdev_remote_window.patch` apply in either order and give the same tree. The carb delete and edit code sits in its own protocol (`RemoteCarbEditActionDelegate`), its own `ServicesManager` and `LoopDataManager` extensions and its own validation error, so it shares no lines with remote_window.
-
-With remote_window, `sent-at` is required on every remote command (the notification is rejected without it). On `dev`, delete and edit commands also appear in the remote command history with the entry's `syncIdentifier`; the `next-dev` remote_window has no command history.
+With remote_window, `sent-at` is required on bolus and carb commands; delete and edit commands keep remote_carb_edit's own validation and replies.
