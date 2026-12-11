@@ -1,0 +1,1370 @@
+Submodule Loop contains modified content
+diff --git a/Loop/Loop.xcodeproj/project.pbxproj b/Loop/Loop.xcodeproj/project.pbxproj
+index c3d66500..2e54da47 100644
+--- a/Loop/Loop.xcodeproj/project.pbxproj
++++ b/Loop/Loop.xcodeproj/project.pbxproj
+@@ -450,6 +450,7 @@
+ 		A9C62D882331703100535612 /* Service.swift in Sources */ = {isa = PBXBuildFile; fileRef = A9C62D852331703000535612 /* Service.swift */; };
+ 		A9C62D892331703100535612 /* LoggingServicesManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = A9C62D862331703000535612 /* LoggingServicesManager.swift */; };
+ 		A9C62D8A2331703100535612 /* ServicesManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = A9C62D872331703000535612 /* ServicesManager.swift */; };
++		AC87CACC45C01E5FC5B62A08 /* RemoteCommandGuard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6C633B93FCDD95990EF512A6 /* RemoteCommandGuard.swift */; };
+ 		A9C62D8E2331708700535612 /* AuthenticationTableViewCell+NibLoadable.swift in Sources */ = {isa = PBXBuildFile; fileRef = A9C62D8D2331708700535612 /* AuthenticationTableViewCell+NibLoadable.swift */; };
+ 		A9CBE458248AB564008E7BA2 /* DoseStore+SimulatedCoreData.swift in Sources */ = {isa = PBXBuildFile; fileRef = A9CBE457248AB564008E7BA2 /* DoseStore+SimulatedCoreData.swift */; };
+ 		A9CBE45A248ACBE1008E7BA2 /* DosingDecisionStore+SimulatedCoreData.swift in Sources */ = {isa = PBXBuildFile; fileRef = A9CBE459248ACBE1008E7BA2 /* DosingDecisionStore+SimulatedCoreData.swift */; };
+@@ -1292,6 +1293,7 @@
+ 		A9C62D852331703000535612 /* Service.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = Service.swift; sourceTree = "<group>"; };
+ 		A9C62D862331703000535612 /* LoggingServicesManager.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = LoggingServicesManager.swift; sourceTree = "<group>"; };
+ 		A9C62D872331703000535612 /* ServicesManager.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = ServicesManager.swift; sourceTree = "<group>"; };
++		6C633B93FCDD95990EF512A6 /* RemoteCommandGuard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemoteCommandGuard.swift; sourceTree = "<group>"; };
+ 		A9C62D8D2331708700535612 /* AuthenticationTableViewCell+NibLoadable.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = "AuthenticationTableViewCell+NibLoadable.swift"; sourceTree = "<group>"; };
+ 		A9CBE457248AB564008E7BA2 /* DoseStore+SimulatedCoreData.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "DoseStore+SimulatedCoreData.swift"; sourceTree = "<group>"; };
+ 		A9CBE459248ACBE1008E7BA2 /* DosingDecisionStore+SimulatedCoreData.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "DosingDecisionStore+SimulatedCoreData.swift"; sourceTree = "<group>"; };
+@@ -2306,6 +2308,7 @@
+ 				7E69CFFB2A16A77E00203CBD /* ResetLoopManager.swift */,
+ 				A9C62D852331703000535612 /* Service.swift */,
+ 				A9C62D872331703000535612 /* ServicesManager.swift */,
++				6C633B93FCDD95990EF512A6 /* RemoteCommandGuard.swift */,
+ 				C1F7822527CC056900C0919A /* SettingsManager.swift */,
+ 				A96DAC2B2838F31200D94E38 /* SharedLogging.swift */,
+ 				E9BB27AA23B85C3500FB4987 /* SleepStore.swift */,
+@@ -3792,6 +3795,7 @@
+ 				A96DAC242838325900D94E38 /* DiagnosticLog.swift in Sources */,
+ 				A9CBE45A248ACBE1008E7BA2 /* DosingDecisionStore+SimulatedCoreData.swift in Sources */,
+ 				A9C62D8A2331703100535612 /* ServicesManager.swift in Sources */,
++				AC87CACC45C01E5FC5B62A08 /* RemoteCommandGuard.swift in Sources */,
+ 				43DBF0531C93EC8200B3C386 /* DeviceDataManager.swift in Sources */,
+ 				A9347F2F24E7508A00C99C34 /* WatchHistoricalCarbs.swift in Sources */,
+ 				C10509792D8B636900118A37 /* Environment+TemporaryPresetsManager.swift in Sources */,
+diff --git a/Loop/Loop/Managers/DeviceDataManager.swift b/Loop/Loop/Managers/DeviceDataManager.swift
+index 4728ea95..5e4e4814 100644
+--- a/Loop/Loop/Managers/DeviceDataManager.swift
++++ b/Loop/Loop/Managers/DeviceDataManager.swift
+@@ -828,18 +828,27 @@ extension DeviceDataManager {
+         metadata.activationType = activationType
+         let doseId = await newDoseId(for: metadata)
+ 
++        // A remote command reports the pump's error to its sender and sends its own failure notification
++        let rethrowsErrors = metadata.origin == .remote
++
+         do {
+             try await pumpManager.enactBolus(doseId: doseId, units: units, activationType: activationType)
+         } catch PumpManagerError.uncertainDelivery {
+             // Do not generate notification on uncertain delivery error
++            if rethrowsErrors {
++                throw PumpManagerError.uncertainDelivery
++            }
+         } catch {
+-            if !activationType.isAutomatic, let error = error as? PumpManagerError {
++            if !activationType.isAutomatic, !rethrowsErrors, let error = error as? PumpManagerError {
+                 do {
+                     try await NotificationManager.sendBolusFailureNotification(for: error, units: units, at: Date(), decisionId: metadata.decisionId, activationType: activationType)
+                 } catch {
+                     log.error("Error sending bolus failure notification %{public}@", String(describing: error))
+                 }
+             }
++            if rethrowsErrors {
++                throw error
++            }
+         }
+     }
+ 
+diff --git a/Loop/Loop/Managers/LoopAppManager.swift b/Loop/Loop/Managers/LoopAppManager.swift
+index 8b12cac3..d52aea9a 100644
+--- a/Loop/Loop/Managers/LoopAppManager.swift
++++ b/Loop/Loop/Managers/LoopAppManager.swift
+@@ -380,6 +380,7 @@ class LoopAppManager: NSObject {
+             servicesManagerDelegate: loopDataManager,
+             servicesManagerDosingDelegate: self
+         )
++        servicesManager.remoteCommandGate.treatmentSource = self
+ 
+         statefulPluginManager = StatefulPluginManager(pluginManager: pluginManager, servicesManager: servicesManager)
+ 
+@@ -1104,6 +1105,29 @@ extension LoopAppManager: ServicesManagerDosingDelegate {
+     }
+ }
+ 
++// MARK: - RemoteCommandTreatmentSource
++
++extension LoopAppManager: RemoteCommandTreatmentSource {
++    func bolusHistory(since start: Date) async throws -> [DoseEntry] {
++        try await doseStore.getBoluses(start: start)
++    }
++
++    var bolusInProgress: DoseEntry? {
++        guard case .inProgress(let dose) = deviceDataManager?.bolusState else {
++            return nil
++        }
++        return dose
++    }
++
++    func carbEntries(since start: Date) async throws -> [StoredCarbEntry] {
++        try await carbStore.getCarbEntries(start: start)
++    }
++
++    func roundToSupportedBolusVolume(units: Double) -> Double {
++        deviceDataManager?.pumpManager?.roundToSupportedBolusVolume(units: units) ?? units
++    }
++}
++
+ protocol DiagnosticReportGenerator: AnyObject {
+     func generateDiagnosticReport() async -> String
+ }
+diff --git a/Loop/Loop/Managers/RemoteCommandGuard.swift b/Loop/Loop/Managers/RemoteCommandGuard.swift
+new file mode 100644
+index 00000000..2d87bf34
+--- /dev/null
++++ b/Loop/Loop/Managers/RemoteCommandGuard.swift
+@@ -0,0 +1,318 @@
++//
++//  RemoteCommandGuard.swift
++//  Loop
++//
++//  Copyright © 2026 LoopKit Authors. All rights reserved.
++//
++
++import Foundation
++import LoopKit
++
++/// Rejects a remote command when insulin or carbs were recorded that its sender had not seen.
++///
++/// A treatment is unknown to the sender when it is dated after the command was sent (carbs: and not after now),
++/// when it was last edited after the command was sent or after the newest treatment the sender had fetched,
++/// or, when the context lists the treatments the sender had seen and the treatment was created after the
++/// service started recording uploads, when it is not among them.
++struct RemoteCommandGuard {
++
++    struct Treatment: Equatable {
++        var syncIdentifier: String?
++        var date: Date
++        /// Units for insulin, grams for carbs
++        var amount: Double
++        /// When the user created the entry, when known
++        var createdDate: Date? = nil
++        /// When the user last edited the entry; an edited entry keeps its Nightscout `_id`
++        var updatedDate: Date? = nil
++    }
++
++    enum Kind {
++        case insulin
++        case carbs
++    }
++
++    enum UnknownReason: Equatable {
++        case recordedAfterSend
++        case notSeen
++        case notUploaded
++    }
++
++    /// How far back treatments are considered
++    static let lookbackInterval = TimeInterval(hours: 6)
++
++    /// A bolus is rejected when unknown insulin is at least this fraction of the requested amount
++    static let unknownInsulinFraction = 0.2
++
++    /// Tolerance for comparing insulin amounts
++    static let insulinTolerance = 1e-6
++
++    let context: RemoteCommandContext
++    let now: Date
++
++    func unknownReason(for treatment: Treatment, kind: Kind) -> UnknownReason? {
++        guard treatment.date >= now.addingTimeInterval(-Self.lookbackInterval) else {
++            return nil
++        }
++        if isAfterSend(treatment.date, kind: kind) || treatment.updatedDate.map({ $0 > editCutoff }) == true {
++            return .recordedAfterSend
++        }
++        if let known = context.knownTreatments, (treatment.createdDate ?? treatment.date) > known.recordedSince {
++            guard let syncIdentifier = treatment.syncIdentifier, known.uploadedSyncIdentifiers.contains(syncIdentifier) else {
++                return .notUploaded
++            }
++            if !known.syncIdentifiers.contains(syncIdentifier) {
++                return .notSeen
++            }
++        }
++        return nil
++    }
++
++    /// Insulin dated after now counts, as the pump clock can be ahead; future-dated carbs are judged by the marker rule only
++    private func isAfterSend(_ date: Date, kind: Kind) -> Bool {
++        switch kind {
++        case .insulin:
++            return date > context.sentAt
++        case .carbs:
++            return date > context.sentAt && date <= now
++        }
++    }
++
++    /// The send time, or the marker's time when it is earlier
++    private var editCutoff: Date {
++        guard let markerDate = context.knownTreatments?.markerDate else {
++            return context.sentAt
++        }
++        return min(context.sentAt, markerDate)
++    }
++
++    func checkBolus(amountInUnits: Double, boluses: [Treatment]) throws {
++        let unknown = boluses.compactMap { bolus in unknownReason(for: bolus, kind: .insulin).map { (bolus, $0) } }
++        let unknownUnits = unknown.reduce(0) { $0 + $1.0.amount }
++        guard unknownUnits > 0, unknownUnits + Self.insulinTolerance >= amountInUnits * Self.unknownInsulinFraction else {
++            return
++        }
++        if unknown.allSatisfy({ $0.1 == .notUploaded }) {
++            throw RemoteCommandGuardError.insulinNotUploaded(units: unknownUnits)
++        } else {
++            throw RemoteCommandGuardError.unknownInsulin(units: unknownUnits)
++        }
++    }
++
++    func checkCarbs(carbEntries: [Treatment]) throws {
++        let unknownGrams = carbEntries.filter { unknownReason(for: $0, kind: .carbs) != nil }.map { $0.amount }
++        if !unknownGrams.isEmpty {
++            throw RemoteCommandGuardError.unknownCarbs(grams: unknownGrams)
++        }
++    }
++
++    /// Boluses whose start dates and programmed amounts are within these tolerances are the same bolus; Trio uses the same values
++    static let sameBolusDateTolerance = TimeInterval(10)
++    static let sameBolusUnitsTolerance = 0.025
++
++    /// A pump manager's bolus in progress can carry a different syncIdentifier, or none, than the stored entry for the same bolus
++    static func isSameBolus(_ a: DoseEntry, _ b: DoseEntry) -> Bool {
++        if let syncIdentifier = a.syncIdentifier, syncIdentifier == b.syncIdentifier {
++            return true
++        }
++        return abs(a.startDate.timeIntervalSince(b.startDate)) <= sameBolusDateTolerance
++            && abs(a.programmedUnits - b.programmedUnits) <= sameBolusUnitsTolerance + insulinTolerance
++    }
++
++    /// Boluses from the dose history plus the pump's bolus in progress, when the history does not yet hold it
++    static func bolusCandidates(history: [DoseEntry], inProgress: DoseEntry?) -> [DoseEntry] {
++        var candidates = history
++        if let inProgress, !history.contains(where: { isSameBolus($0, inProgress) }) {
++            candidates.append(inProgress)
++        }
++        return candidates
++    }
++}
++
++enum RemoteCommandGuardError: RemoteCommandRejection, Equatable {
++    case unknownInsulin(units: Double)
++    case insulinNotUploaded(units: Double)
++    case unknownCarbs(grams: [Double])
++    case historyUnavailable
++
++    var errorDescription: String? {
++        switch self {
++        case .unknownInsulin(let units):
++            return String(format: NSLocalizedString("Command rejected: %1$@ U of insulin was delivered after the command was sent (or after the newest treatment you had seen).", comment: "Remote bolus error description: insulin the sender had not seen. (1: units of insulin)"), Self.format(units, scale: 2))
++        case .insulinNotUploaded(let units):
++            return String(format: NSLocalizedString("Command rejected: %1$@ U of insulin has not been uploaded to Nightscout yet.", comment: "Remote bolus error description: insulin not yet uploaded. (1: units of insulin)"), Self.format(units, scale: 2))
++        case .unknownCarbs(let grams):
++            if grams.count == 1 {
++                return String(format: NSLocalizedString("Command rejected: a carb entry of %1$@ g was recorded that you had not seen.", comment: "Remote carb error description: one carb entry the sender had not seen. (1: grams of carbs)"), Self.format(grams[0], scale: 0))
++            } else {
++                return String(format: NSLocalizedString("Command rejected: %1$d carb entries totaling %2$@ g were recorded that you had not seen.", comment: "Remote carb error description: several carb entries the sender had not seen. (1: number of entries, 2: total grams of carbs)"), grams.count, Self.format(grams.reduce(0, +), scale: 0))
++            }
++        case .historyUnavailable:
++            return NSLocalizedString("Command rejected: treatment history is not available.", comment: "Remote command error description: treatment history could not be checked.")
++        }
++    }
++
++    var replyText: String {
++        switch self {
++        case .unknownInsulin(let units):
++            return "Command rejected: \(Self.format(units, scale: 2)) U of insulin was delivered after the command was sent (or after the newest treatment you had seen)."
++        case .insulinNotUploaded(let units):
++            return "Command rejected: \(Self.format(units, scale: 2)) U of insulin has not been uploaded to Nightscout yet."
++        case .unknownCarbs(let grams):
++            if grams.count == 1 {
++                return "Command rejected: a carb entry of \(Self.format(grams[0], scale: 0)) g was recorded that you had not seen."
++            } else {
++                return "Command rejected: \(grams.count) carb entries totaling \(Self.format(grams.reduce(0, +), scale: 0)) g were recorded that you had not seen."
++            }
++        case .historyUnavailable:
++            return "Command rejected: treatment history is not available."
++        }
++    }
++
++    /// `value` rounded half up to `scale` decimals from its shortest decimal representation, printed with "." and without trailing zeros, as Trio prints it
++    static func format(_ value: Double, scale: Int) -> String {
++        var input = Decimal(string: "\(value)", locale: Locale(identifier: "en_US_POSIX")) ?? Decimal(value)
++        var rounded = Decimal()
++        NSDecimalRound(&rounded, &input, scale, .plain)
++        return NSDecimalNumber(decimal: rounded).description(withLocale: Locale(identifier: "en_US_POSIX"))
++    }
++}
++
++enum RemoteBolusDeliveryError: RemoteCommandRejection, Equatable {
++    case uncertainDelivery
++
++    var errorDescription: String? {
++        switch self {
++        case .uncertainDelivery:
++            return NSLocalizedString("Bolus may have been delivered. Check the history before sending another bolus.", comment: "Remote bolus error description: the pump did not confirm whether the bolus was delivered.")
++        }
++    }
++
++    var replyText: String {
++        switch self {
++        case .uncertainDelivery:
++            return "Bolus may have been delivered. Check the history before sending another bolus."
++        }
++    }
++}
++
++extension RemoteCommandGuard.Treatment {
++    /// Uses programmed units while the bolus is in progress or has no delivered amount
++    init(bolus: DoseEntry) {
++        let units = bolus.isMutable ? bolus.programmedUnits : (bolus.deliveredUnits ?? bolus.programmedUnits)
++        self.init(syncIdentifier: bolus.syncIdentifier, date: bolus.startDate, amount: units)
++    }
++
++    init(carbEntry: StoredCarbEntry) {
++        self.init(
++            syncIdentifier: carbEntry.syncIdentifier,
++            date: carbEntry.startDate,
++            amount: carbEntry.quantity.doubleValue(for: .gram),
++            createdDate: carbEntry.userCreatedDate,
++            updatedDate: carbEntry.userUpdatedDate
++        )
++    }
++}
++
++@MainActor
++protocol RemoteCommandTreatmentSource: AnyObject {
++    func bolusHistory(since start: Date) async throws -> [DoseEntry]
++    var bolusInProgress: DoseEntry? { get }
++    func carbEntries(since start: Date) async throws -> [StoredCarbEntry]
++    /// The amount the pump delivers for a requested bolus
++    func roundToSupportedBolusVolume(units: Double) -> Double
++}
++
++/// Runs remote bolus and carb commands one at a time, each checked by `RemoteCommandGuard` before delivery.
++@MainActor
++final class RemoteCommandGate {
++
++    /// How long an accepted remote bolus is counted while it is missing from the dose history
++    static let acceptedBolusRetention = TimeInterval(minutes: 15)
++
++    weak var treatmentSource: RemoteCommandTreatmentSource?
++
++    private let now: () -> Date
++
++    private var lastCommand: Task<Void, Never>?
++
++    /// The most recent remote bolus accepted, until the dose history or the pump shows it, or for `acceptedBolusRetention`
++    private(set) var acceptedRemoteBolus: DoseEntry?
++
++    init(now: @escaping () -> Date = { Date() }) {
++        self.now = now
++    }
++
++    func deliverBolus(amountInUnits: Double, context: RemoteCommandContext?, deliver: @escaping @MainActor () async throws -> Void) async throws {
++        try await serially {
++            if let context {
++                try await self.checkBolus(amountInUnits: amountInUnits, context: context)
++            }
++            let units = self.treatmentSource?.roundToSupportedBolusVolume(units: amountInUnits) ?? amountInUnits
++            let accepted = DoseEntry(type: .bolus, startDate: self.now(), value: units, unit: .units, isMutable: true)
++            do {
++                try await deliver()
++            } catch PumpManagerError.uncertainDelivery {
++                // The bolus may have been delivered, so later commands count it
++                self.acceptedRemoteBolus = accepted
++                throw RemoteBolusDeliveryError.uncertainDelivery
++            }
++            self.acceptedRemoteBolus = accepted
++        }
++    }
++
++    func deliverCarbs(context: RemoteCommandContext?, deliver: @escaping @MainActor () async throws -> Void) async throws {
++        try await serially {
++            if let context {
++                try await self.checkCarbs(context: context)
++            }
++            try await deliver()
++        }
++    }
++
++    private func checkBolus(amountInUnits: Double, context: RemoteCommandContext) async throws {
++        guard let treatmentSource else {
++            throw RemoteCommandGuardError.historyUnavailable
++        }
++        let now = now()
++        let history = try await treatmentSource.bolusHistory(since: now.addingTimeInterval(-RemoteCommandGuard.lookbackInterval))
++        var candidates = RemoteCommandGuard.bolusCandidates(history: history, inProgress: treatmentSource.bolusInProgress)
++        if let accepted = acceptedRemoteBolus {
++            if now.timeIntervalSince(accepted.startDate) > Self.acceptedBolusRetention
++                || candidates.contains(where: { Self.shows($0, accepted: accepted) })
++            {
++                acceptedRemoteBolus = nil
++            } else {
++                candidates.append(accepted)
++            }
++        }
++        try RemoteCommandGuard(context: context, now: now).checkBolus(amountInUnits: amountInUnits, boluses: candidates.map { RemoteCommandGuard.Treatment(bolus: $0) })
++    }
++
++    /// A bolus shows the accepted one when it is not automatic, starts at most `sameBolusDateTolerance` before it,
++    /// and has the same programmed units within `sameBolusUnitsTolerance`; Trio uses the same rule
++    static func shows(_ bolus: DoseEntry, accepted: DoseEntry) -> Bool {
++        bolus.automatic != true
++            && bolus.startDate >= accepted.startDate.addingTimeInterval(-RemoteCommandGuard.sameBolusDateTolerance)
++            && abs(bolus.programmedUnits - accepted.programmedUnits) <= RemoteCommandGuard.sameBolusUnitsTolerance + RemoteCommandGuard.insulinTolerance
++    }
++
++    private func checkCarbs(context: RemoteCommandContext) async throws {
++        guard let treatmentSource else {
++            throw RemoteCommandGuardError.historyUnavailable
++        }
++        let now = now()
++        let entries = try await treatmentSource.carbEntries(since: now.addingTimeInterval(-RemoteCommandGuard.lookbackInterval))
++        try RemoteCommandGuard(context: context, now: now).checkCarbs(carbEntries: entries.map { RemoteCommandGuard.Treatment(carbEntry: $0) })
++    }
++
++    private func serially(_ operation: @escaping @MainActor () async throws -> Void) async throws {
++        let previous = lastCommand
++        let task = Task { @MainActor in
++            await previous?.value
++            try await operation()
++        }
++        lastCommand = Task { _ = try? await task.value }
++        try await task.value
++    }
++}
+diff --git a/Loop/Loop/Managers/ServicesManager.swift b/Loop/Loop/Managers/ServicesManager.swift
+index 847d1700..6d06b214 100644
+--- a/Loop/Loop/Managers/ServicesManager.swift
++++ b/Loop/Loop/Managers/ServicesManager.swift
+@@ -35,6 +35,8 @@ class ServicesManager {
+ 
+     private let servicesLock = UnfairLock()
+ 
++    let remoteCommandGate = RemoteCommandGate()
++
+     private let log = OSLog(category: "ServicesManager")
+     
+     lazy private var cancellables = Set<AnyCancellable>()
+@@ -325,8 +327,17 @@ extension ServicesManager: ServiceDelegate {
+     }
+     
+     func deliverRemoteCarbs(amountInGrams: Double, absorptionTime: TimeInterval?, foodType: String?, startDate: Date?) async throws {
++        try await deliverRemoteCarbs(amountInGrams: amountInGrams, absorptionTime: absorptionTime, foodType: foodType, startDate: startDate, context: nil)
++    }
++
++    func deliverRemoteCarbs(amountInGrams: Double, absorptionTime: TimeInterval?, foodType: String?, startDate: Date?, context: RemoteCommandContext?) async throws {
+         do {
+-            try await servicesManagerDelegate?.deliverCarbs(amountInGrams: amountInGrams, absorptionTime: absorptionTime, foodType: foodType, startDate: startDate)
++            try await remoteCommandGate.deliverCarbs(context: context) { [weak self] in
++                guard let delegate = self?.servicesManagerDelegate else {
++                    throw RemoteDeliveryError.unavailable
++                }
++                try await delegate.deliverCarbs(amountInGrams: amountInGrams, absorptionTime: absorptionTime, foodType: foodType, startDate: startDate)
++            }
+             NotificationManager.sendRemoteCarbEntryNotification(amountInGrams: amountInGrams)
+             await remoteDataServicesManager.performUpload(for: .carb)
+             analyticsServicesManager.didAddCarbs(source: "Remote")
+@@ -341,6 +352,10 @@ extension ServicesManager: ServiceDelegate {
+     }
+ 
+     func deliverRemoteBolus(amountInUnits: Double, decisionId: UUID?, request: DoseMetadata.RemoteRequest?) async throws {
++        try await deliverRemoteBolus(amountInUnits: amountInUnits, decisionId: decisionId, request: request, context: nil)
++    }
++
++    func deliverRemoteBolus(amountInUnits: Double, decisionId: UUID?, request: DoseMetadata.RemoteRequest?, context: RemoteCommandContext?) async throws {
+         do {
+             
+             guard amountInUnits > 0 else {
+@@ -355,7 +370,12 @@ extension ServicesManager: ServiceDelegate {
+                 throw BolusActionError.exceedsMaxBolus
+             }
+             
+-            try await servicesManagerDosingDelegate?.deliverBolus(amountInUnits: amountInUnits, decisionId: decisionId, request: request)
++            try await remoteCommandGate.deliverBolus(amountInUnits: amountInUnits, context: context) { [weak self] in
++                guard let dosingDelegate = self?.servicesManagerDosingDelegate else {
++                    throw RemoteDeliveryError.unavailable
++                }
++                try await dosingDelegate.deliverBolus(amountInUnits: amountInUnits, decisionId: decisionId, request: request)
++            }
+             NotificationManager.sendRemoteBolusNotification(amount: amountInUnits)
+             await remoteDataServicesManager.performUpload(for: .dose)
+             analyticsServicesManager.didBolus(source: "Remote")
+@@ -365,6 +385,18 @@ extension ServicesManager: ServiceDelegate {
+         }
+     }
+     
++    enum RemoteDeliveryError: LocalizedError {
++
++        case unavailable
++
++        var errorDescription: String? {
++            switch self {
++            case .unavailable:
++                return NSLocalizedString("Loop is not ready to deliver remote commands", comment: "Remote command error description: the component that delivers remote boluses and carbs is not available.")
++            }
++        }
++    }
++
+     enum BolusActionError: LocalizedError {
+         
+         case invalidBolus
+Submodule LoopKit contains modified content
+diff --git a/LoopKit/LoopKit/Service/Remote/RemoteActionDelegate.swift b/LoopKit/LoopKit/Service/Remote/RemoteActionDelegate.swift
+index d244911f..a46e59fe 100644
+--- a/LoopKit/LoopKit/Service/Remote/RemoteActionDelegate.swift
++++ b/LoopKit/LoopKit/Service/Remote/RemoteActionDelegate.swift
+@@ -15,10 +15,60 @@ public protocol RemoteActionDelegate: AnyObject {
+     func deliverRemoteBolus(amountInUnits: Double, decisionId: UUID?) async throws
+     /// Delivers a bolus for a remote command; the request is kept in the dose's metadata.
+     func deliverRemoteBolus(amountInUnits: Double, decisionId: UUID?, request: DoseMetadata.RemoteRequest?) async throws
++    /// Delivers a bolus for a remote command, rejecting it when the context shows insulin the sender had not seen.
++    func deliverRemoteBolus(amountInUnits: Double, decisionId: UUID?, request: DoseMetadata.RemoteRequest?, context: RemoteCommandContext?) async throws
++    /// Adds carbs for a remote command, rejecting them when the context shows carb entries the sender had not seen.
++    func deliverRemoteCarbs(amountInGrams: Double, absorptionTime: TimeInterval?, foodType: String?, startDate: Date?, context: RemoteCommandContext?) async throws
+ }
+ 
+ extension RemoteActionDelegate {
+     public func deliverRemoteBolus(amountInUnits: Double, decisionId: UUID?, request: DoseMetadata.RemoteRequest?) async throws {
+         try await deliverRemoteBolus(amountInUnits: amountInUnits, decisionId: decisionId)
+     }
++
++    public func deliverRemoteBolus(amountInUnits: Double, decisionId: UUID?, request: DoseMetadata.RemoteRequest?, context: RemoteCommandContext?) async throws {
++        try await deliverRemoteBolus(amountInUnits: amountInUnits, decisionId: decisionId, request: request)
++    }
++
++    public func deliverRemoteCarbs(amountInGrams: Double, absorptionTime: TimeInterval?, foodType: String?, startDate: Date?, context: RemoteCommandContext?) async throws {
++        try await deliverRemoteCarbs(amountInGrams: amountInGrams, absorptionTime: absorptionTime, foodType: foodType, startDate: startDate)
++    }
++}
++
++/// An error that ends a remote command with its own reply to the sender.
++public protocol RemoteCommandRejection: LocalizedError {
++    /// The complete reply to the sender, in English so it reads the same from Loop and Trio
++    var replyText: String { get }
++}
++
++/// What the sender of a remote command had seen when it sent the command.
++public struct RemoteCommandContext: Equatable {
++    /// Treatments the sender had seen, from the newest treatment it had fetched
++    public struct KnownTreatments: Equatable {
++        /// Sync identifiers of treatments the sender had seen
++        public var syncIdentifiers: Set<String>
++        /// Sync identifiers of all treatments the service has uploaded, seen by the sender or not
++        public var uploadedSyncIdentifiers: Set<String>
++        /// The service has recorded uploads since this date; treatments created earlier are judged by send time only
++        public var recordedSince: Date
++        /// Server time of the newest treatment the sender had fetched; edits after it are unknown to the sender
++        public var markerDate: Date
++
++        public init(syncIdentifiers: Set<String>, uploadedSyncIdentifiers: Set<String>, recordedSince: Date, markerDate: Date) {
++            self.syncIdentifiers = syncIdentifiers
++            self.uploadedSyncIdentifiers = uploadedSyncIdentifiers
++            self.recordedSince = recordedSince
++            self.markerDate = markerDate
++        }
++    }
++
++    /// When the command was sent, by the sender's clock
++    public var sentAt: Date
++    /// nil when the service cannot tell which treatments the sender had seen
++    public var knownTreatments: KnownTreatments?
++
++    public init(sentAt: Date, knownTreatments: KnownTreatments? = nil) {
++        self.sentAt = sentAt
++        self.knownTreatments = knownTreatments
++    }
+ }
+Submodule NightscoutService contains modified content
+diff --git a/NightscoutService/NightscoutServiceKit/Extensions/NightscoutUploader.swift b/NightscoutService/NightscoutServiceKit/Extensions/NightscoutUploader.swift
+index 4a85888..560627f 100644
+--- a/NightscoutService/NightscoutServiceKit/Extensions/NightscoutUploader.swift
++++ b/NightscoutService/NightscoutServiceKit/Extensions/NightscoutUploader.swift
+@@ -11,18 +11,23 @@ import NightscoutKit
+ 
+ extension NightscoutClient {
+ 
+-    func createCarbData(_ data: [SyncCarbObject], completion: @escaping (Result<[String], Error>) -> Void) {
++    /// Completes with the syncIdentifier and objectId of each uploaded treatment
++    func createCarbData(_ data: [SyncCarbObject], completion: @escaping (Result<[(syncIdentifier: String?, objectId: String)], Error>) -> Void) {
+         guard !data.isEmpty else {
+             completion(.success([]))
+             return
+         }
+ 
+-        upload(data.compactMap { $0.carbCorrectionNightscoutTreatment() }) { result in
++        let uploads = data.compactMap { carbEntry in
++            carbEntry.carbCorrectionNightscoutTreatment().map { (syncIdentifier: carbEntry.syncIdentifier, treatment: $0) }
++        }
++
++        upload(uploads.map { $0.treatment }) { result in
+             switch result {
+             case .failure(let error):
+                 completion(.failure(error))
+             case .success(let objectIds):
+-                completion(.success(objectIds))
++                completion(.success(zip(uploads, objectIds).map { (syncIdentifier: $0.syncIdentifier, objectId: $1) }))
+             }
+         }
+     }
+@@ -117,7 +122,8 @@ extension NightscoutClient {
+ 
+ extension NightscoutClient {
+ 
+-    func createDoses(_ data: [DoseEntry], usingObjectIdCache objectIdCache: ObjectIdCache, completion: @escaping (Result<[String], Error>) -> Void) {
++    /// Completes with the syncIdentifier and objectId of each uploaded treatment; doses without a Nightscout treatment are not uploaded
++    func createDoses(_ data: [DoseEntry], usingObjectIdCache objectIdCache: ObjectIdCache, completion: @escaping (Result<[(syncIdentifier: String?, objectId: String)], Error>) -> Void) {
+         guard !data.isEmpty else {
+             completion(.success([]))
+             return
+@@ -125,23 +131,23 @@ extension NightscoutClient {
+ 
+         let source = "loop://\(UIDevice.current.name)"
+         
+-        let treatments = data.compactMap { (dose) -> NightscoutTreatment? in
++        let uploads = data.compactMap { (dose) -> (syncIdentifier: String?, treatment: NightscoutTreatment)? in
+             var objectId: String? = nil
+             
+             if let syncIdentifier = dose.syncIdentifier {
+                 objectId = objectIdCache.findObjectIdBySyncIdentifier(syncIdentifier)
+             }
+             
+-            return dose.treatment(enteredBy: source, withObjectId: objectId)
++            return dose.treatment(enteredBy: source, withObjectId: objectId).map { (syncIdentifier: dose.syncIdentifier, treatment: $0) }
+         }
+         
+         
+-        self.upload(treatments) { (result) in
++        self.upload(uploads.map { $0.treatment }) { (result) in
+             switch result {
+             case .failure(let error):
+                 completion(.failure(error))
+             case .success(let objectIds):
+-                completion(.success(objectIds))
++                completion(.success(zip(uploads, objectIds).map { (syncIdentifier: $0.syncIdentifier, objectId: $1) }))
+             }
+         }
+     }
+diff --git a/NightscoutService/NightscoutServiceKit/NightscoutService.swift b/NightscoutService/NightscoutServiceKit/NightscoutService.swift
+index 07447a6..39a6ba4 100644
+--- a/NightscoutService/NightscoutServiceKit/NightscoutService.swift
++++ b/NightscoutService/NightscoutServiceKit/NightscoutService.swift
+@@ -31,9 +31,21 @@ public final class NightscoutService: Service {
+ 
+     public weak var remoteDataServiceDelegate: RemoteDataServiceDelegate?
+ 
+-    public var siteURL: URL?
++    public var siteURL: URL? {
++        didSet {
++            lockedUploader.value = nil
++            if let oldValue, oldValue != siteURL {
++                lockedObjectIdCache.value = ObjectIdCache()
++                stateDelegate?.pluginDidUpdateState(self)
++            }
++        }
++    }
+ 
+-    public var apiSecret: String?
++    public var apiSecret: String? {
++        didSet {
++            lockedUploader.value = nil
++        }
++    }
+     
+     public var isOnboarded: Bool
+ 
+@@ -53,20 +65,36 @@ public final class NightscoutService: Service {
+     /// The last profile uploaded, without its dates, so an unchanged profile isn't uploaded again
+     private let lastUploadedProfile: Locked<String?>
+ 
+-    private var _uploader: NightscoutClient?
++    /// Created on first use for the current `siteURL` and `apiSecret`; reset when either changes
++    private let lockedUploader = Locked<NightscoutClient?>(nil)
+ 
+-    private var uploader: NightscoutClient? {
+-        if _uploader == nil {
+-            guard let siteURL = siteURL, let apiSecret = apiSecret else {
+-                return nil
++    var uploader: NightscoutClient? {
++        return lockedUploader.mutate { uploader in
++            if uploader == nil, let siteURL, let apiSecret {
++                uploader = NightscoutClient(siteURL: siteURL, apiSecret: apiSecret)
+             }
+-            _uploader = NightscoutClient(siteURL: siteURL, apiSecret: apiSecret)
+         }
+-        return _uploader
+     }
+     
+     private let commandSourceV1: RemoteCommandSourceV1
+ 
++    private var _objectIdLookup: ObjectIdLookup?
++
++    var objectIdLookup: ObjectIdLookup? {
++        get {
++            if let _objectIdLookup {
++                return _objectIdLookup
++            }
++            guard let siteURL, let apiSecret else {
++                return nil
++            }
++            return NightscoutObjectIdLookup(siteURL: siteURL, apiSecret: apiSecret)
++        }
++        set {
++            _objectIdLookup = newValue
++        }
++    }
++
+     private let log = OSLog(category: "NightscoutService")
+ 
+     public init() {
+@@ -208,18 +236,14 @@ extension NightscoutService: RemoteDataService {
+             return
+         }
+         
+-        try await withCheckedThrowingContinuation({ (continuation: CheckedContinuation<Void, Error>) -> Void in
++        let uploadedSyncIdentifiers = try await withCheckedThrowingContinuation({ (continuation: CheckedContinuation<[String], Error>) -> Void in
+             uploader.createCarbData(created) { result in
+                 switch result {
+                 case .failure(let error):
+                     continuation.resume(throwing: error)
+                 case .success(let createdObjectIds):
+-                    let syncIdentifiers = created.map { $0.syncIdentifier }
+-                    for (syncIdentifier, objectId) in zip(syncIdentifiers, createdObjectIds) {
+-                        if let syncIdentifier = syncIdentifier {
+-                            self.objectIdCache.add(syncIdentifier: syncIdentifier, objectId: objectId)
+-                        }
+-                    }
++                    let uploadedSyncIdentifiers = createdObjectIds.compactMap { $0.syncIdentifier }
++                    self.addObjectIds(createdObjectIds.compactMap { created in created.syncIdentifier.map { (syncIdentifier: $0, objectId: created.objectId) } }, from: uploader.siteURL)
+                     self.stateDelegate?.pluginDidUpdateState(self)
+ 
+                     uploader.updateCarbData(updated, usingObjectIdCache: self.objectIdCache) { result in
+@@ -232,9 +256,9 @@ extension NightscoutService: RemoteDataService {
+                                 case .failure(let error):
+                                     continuation.resume(throwing: error)
+                                 case .success:
+-                                    self.objectIdCache.purge(before: Date().addingTimeInterval(-self.objectIdCacheKeepTime))
++                                    self.lockedObjectIdCache.mutate { $0.purge(before: Date().addingTimeInterval(-self.objectIdCacheKeepTime)) }
+                                     self.stateDelegate?.pluginDidUpdateState(self)
+-                                    continuation.resume()
++                                    continuation.resume(returning: uploadedSyncIdentifiers)
+                                 }
+                             }
+                         }
+@@ -242,6 +266,7 @@ extension NightscoutService: RemoteDataService {
+                 }
+             }
+         })
++        await resolveMissingObjectIds(syncIdentifiers: uploadedSyncIdentifiers, from: uploader.siteURL)
+     }
+ 
+     public var doseDataLimit: Int? { return 1000 }
+@@ -251,18 +276,14 @@ extension NightscoutService: RemoteDataService {
+             return
+         }
+ 
+-        try await withCheckedThrowingContinuation({ (continuation: CheckedContinuation<Void, Error>) -> Void in
++        let uploadedSyncIdentifiers = try await withCheckedThrowingContinuation({ (continuation: CheckedContinuation<[String], Error>) -> Void in
+             uploader.createDoses(created, usingObjectIdCache: self.objectIdCache) { (result) in
+                 switch (result) {
+                 case .failure(let error):
+                     continuation.resume(throwing: error)
+                 case .success(let createdObjectIds):
+-                    let syncIdentifiers = created.map { $0.syncIdentifier }
+-                    for (syncIdentifier, objectId) in zip(syncIdentifiers, createdObjectIds) {
+-                        if let syncIdentifier = syncIdentifier {
+-                            self.objectIdCache.add(syncIdentifier: syncIdentifier, objectId: objectId)
+-                        }
+-                    }
++                    let uploadedSyncIdentifiers = createdObjectIds.compactMap { $0.syncIdentifier }
++                    self.addObjectIds(createdObjectIds.compactMap { created in created.syncIdentifier.map { (syncIdentifier: $0, objectId: created.objectId) } }, from: uploader.siteURL)
+                     self.stateDelegate?.pluginDidUpdateState(self)
+ 
+                     uploader.deleteDoses(deleted.filter { !$0.isMutable }, usingObjectIdCache: self.objectIdCache) { result in
+@@ -270,14 +291,60 @@ extension NightscoutService: RemoteDataService {
+                         case .failure(let error):
+                             continuation.resume(throwing: error)
+                         case .success:
+-                            self.objectIdCache.purge(before: Date().addingTimeInterval(-self.objectIdCacheKeepTime))
++                            self.lockedObjectIdCache.mutate { $0.purge(before: Date().addingTimeInterval(-self.objectIdCacheKeepTime)) }
+                             self.stateDelegate?.pluginDidUpdateState(self)
+-                            continuation.resume()
++                            continuation.resume(returning: uploadedSyncIdentifiers)
+                         }
+                     }
+                 }
+             }
+         })
++        await resolveMissingObjectIds(syncIdentifiers: uploadedSyncIdentifiers, from: uploader.siteURL)
++    }
++
++    /// Upper bound on Nightscout lookups after one upload
++    static let maxObjectIdLookups = 10
++
++    /// Stores objectIds received from `siteURL` when it is still the configured site; returns whether they were stored
++    @discardableResult
++    func addObjectIds(_ objectIds: [(syncIdentifier: String, objectId: String)], from siteURL: URL?) -> Bool {
++        var stored = false
++        lockedObjectIdCache.mutate { objectIdCache in
++            // A change of `siteURL` replaces the cache under this same lock
++            guard siteURL == self.siteURL else {
++                return
++            }
++            for (syncIdentifier, objectId) in objectIds {
++                objectIdCache.add(syncIdentifier: syncIdentifier, objectId: objectId)
++            }
++            stored = true
++        }
++        return stored
++    }
++
++    /// Looks up, on `siteURL`, the objectId of uploaded treatments whose upload response had none
++    func resolveMissingObjectIds(syncIdentifiers: [String], from siteURL: URL?) async {
++        let missing = syncIdentifiers.filter { syncIdentifier in
++            ObjectIdCache.creationTime(ofObjectId: objectIdCache.findObjectIdBySyncIdentifier(syncIdentifier) ?? "") == nil
++        }
++        guard !missing.isEmpty, siteURL == self.siteURL, let lookup = objectIdLookup else {
++            return
++        }
++        var resolved = false
++        for syncIdentifier in missing.prefix(Self.maxObjectIdLookups) {
++            do {
++                if let objectId = try await lookup.objectId(forSyncIdentifier: syncIdentifier) {
++                    if addObjectIds([(syncIdentifier: syncIdentifier, objectId: objectId)], from: siteURL) {
++                        resolved = true
++                    }
++                }
++            } catch {
++                log.error("Failed to look up objectId: %{public}@", String(describing: error))
++            }
++        }
++        if resolved {
++            stateDelegate?.pluginDidUpdateState(self)
++        }
+     }
+ 
+     public var dosingDecisionDataLimit: Int? { return 50 }  // Each can be up to 20K bytes of serialized JSON, target ~1M or less
+@@ -536,7 +603,18 @@ extension NightscoutService: RemoteCommandSourceV1Delegate {
+                 
+             case .bolusEntry(let bolusCommand):
+                 commandType = .bolus
+-                try await self.serviceDelegate?.deliverRemoteBolus(amountInUnits: bolusCommand.amountInUnits, decisionId: nil)
++                let request = DoseMetadata.RemoteRequest(
++                    serviceIdentifier: pluginIdentifier,
++                    requestId: remoteNotification.id,
++                    requester: remoteNotification.enteredBy,
++                    requestedAt: bolusCommand.sentAt
++                )
++                try await self.serviceDelegate?.deliverRemoteBolus(
++                    amountInUnits: bolusCommand.amountInUnits,
++                    decisionId: nil,
++                    request: request,
++                    context: remoteCommandContext(sentAt: bolusCommand.sentAt, knownThroughId: bolusCommand.knownThroughId)
++                )
+                 success = true
+                 message = String(format: "Bolus of %.2f units delivered successfully", bolusCommand.amountInUnits)
+                 
+@@ -546,7 +624,8 @@ extension NightscoutService: RemoteCommandSourceV1Delegate {
+                     amountInGrams: carbCommand.amountInGrams,
+                     absorptionTime: carbCommand.absorptionTime,
+                     foodType: carbCommand.foodType,
+-                    startDate: carbCommand.startDate
++                    startDate: carbCommand.startDate,
++                    context: remoteCommandContext(sentAt: carbCommand.sentAt, knownThroughId: carbCommand.knownThroughId)
+                 )
+                 success = true
+                 message = String(format: "Carbs entry of %.1f g delivered successfully", carbCommand.amountInGrams)
+@@ -554,6 +633,9 @@ extension NightscoutService: RemoteCommandSourceV1Delegate {
+         } catch {
+             message = "Command failed: \(error.localizedDescription)"
+             // Send failure response before rethrowing
++            if let rejection = error as? RemoteCommandRejection {
++                message = rejection.replyText
++            }
+             if let returnInfo = returnInfo {
+                 await RemoteNotificationResponseManager.shared.sendResponseNotification(
+                     to: returnInfo,
+@@ -635,3 +717,78 @@ extension KeychainManager {
+ }
+ 
+ fileprivate let NightscoutAPIAccount = "NightscoutAPI"
++
++extension NightscoutService {
++
++    func commandSourceV1(_: RemoteCommandSourceV1, validationError error: Error, remoteNotification: RemoteNotification) async {
++        guard let returnInfo = remoteNotification.getReturnNotificationInfo() else {
++            return
++        }
++        guard let message = Self.validationFailureMessage(for: error) else {
++            log.default("No reply to a command with a password already used")
++            return
++        }
++        guard let commandType = Self.commandType(for: remoteNotification.toRemoteAction()) else {
++            return
++        }
++        await RemoteNotificationResponseManager.shared.sendResponseNotification(
++            to: returnInfo,
++            commandType: commandType,
++            success: false,
++            message: message
++        )
++    }
++
++    /// A rejection's reply text is the whole reply, worded the same as Trio's
++    static func failureMessage(for error: Error) -> String {
++        if let rejection = error as? RemoteCommandRejection {
++            return rejection.replyText
++        }
++        return "Command failed: \(error.localizedDescription)"
++    }
++
++    /// Password errors get a generic reply that does not repeat the password. A password already used gets no reply,
++    /// as it is the same command delivered again and the sender already has the reply to the first delivery.
++    static func validationFailureMessage(for error: Error) -> String? {
++        if case .previouslyUsed = error as? OTPManager.OTPValidationError {
++            return nil
++        }
++        if error is OTPManager.OTPValidationError {
++            return passwordNotAcceptedMessage
++        }
++        if case .missingOTP = error as? RemoteCommandValidator.NotificationValidationError {
++            return passwordNotAcceptedMessage
++        }
++        return failureMessage(for: error)
++    }
++
++    static let passwordNotAcceptedMessage = "Command failed: The password was not accepted."
++
++    /// nil for commands added by other customizations, which keep their own replies
++    static func commandType(for action: Action) -> RemoteNotificationResponseManager.CommandType? {
++        switch action {
++        case .temporaryScheduleOverride:
++            return .override
++        case .cancelTemporaryOverride:
++            return .cancelOverride
++        case .bolusEntry:
++            return .bolus
++        case .carbsEntry:
++            return .carbs
++        default:
++            return nil
++        }
++    }
++
++    /// Known treatments are included only when treatments are uploaded and `knownThroughId` is a plausible ObjectId.
++    func remoteCommandContext(sentAt: Date?, knownThroughId: String?) -> RemoteCommandContext? {
++        guard let sentAt else {
++            return nil
++        }
++        var knownTreatments: RemoteCommandContext.KnownTreatments?
++        if hasConfiguration, let knownThroughId {
++            knownTreatments = objectIdCache.knownTreatments(throughObjectId: knownThroughId)
++        }
++        return RemoteCommandContext(sentAt: sentAt, knownTreatments: knownTreatments)
++    }
++}
+diff --git a/NightscoutService/NightscoutServiceKit/OTPManager.swift b/NightscoutService/NightscoutServiceKit/OTPManager.swift
+index f558a46..3755378 100644
+--- a/NightscoutService/NightscoutServiceKit/OTPManager.swift
++++ b/NightscoutService/NightscoutServiceKit/OTPManager.swift
+@@ -77,7 +77,7 @@ public class OTPManager {
+     let maxOTPsToAccept: Int
+     
+     public static var defaultTokenPeriod: TimeInterval = 30
+-    public static var defaultMaxOTPsToAccept = 2
++    public static var defaultMaxOTPsToAccept = 25
+     
+     public init(secretStore: OTPSecretStore = KeychainManager(), nowDateSource: @escaping () -> Date = {Date()}, tokenPeriod: TimeInterval = OTPManager.defaultTokenPeriod, maxOTPsToAccept: Int = OTPManager.defaultMaxOTPsToAccept) {
+         self.secretStore = secretStore
+diff --git a/NightscoutService/NightscoutServiceKit/ObjectIdCache.swift b/NightscoutService/NightscoutServiceKit/ObjectIdCache.swift
+index 33202e8..59ba01b 100644
+--- a/NightscoutService/NightscoutServiceKit/ObjectIdCache.swift
++++ b/NightscoutService/NightscoutServiceKit/ObjectIdCache.swift
+@@ -6,7 +6,9 @@
+ //  Copyright © 2020 LoopKit Authors. All rights reserved.
+ //
+ 
++import CryptoKit
+ import Foundation
++import LoopKit
+ 
+ public struct ObjectIDMapping: RawRepresentable, Equatable {
+     public typealias RawValue = [String: Any]
+@@ -49,11 +51,25 @@ public struct ObjectIdCache: RawRepresentable, Equatable {
+ 
+     var storageBySyncIdentifier: [String:ObjectIDMapping]
+ 
+-    public init() {
++    /// When this cache started recording objectIds: its creation, or the first launch of a version that stores this date
++    private(set) var recordingStartDate: Date
++
++    /// Markers whose time is further than this after now are not plausible
++    static let maxMarkerTimeAhead = TimeInterval(5 * 60)
++
++    public init(recordingStartDate: Date = Date()) {
+         storageBySyncIdentifier = [:]
++        self.recordingStartDate = recordingStartDate
+     }
+         
++    /// A valid objectId is kept when the new one is not valid, as Nightscout answers a repeated upload without `_id`
+     mutating func add(syncIdentifier: String, objectId: String) {
++        if Self.creationTime(ofObjectId: objectId) == nil,
++           let existing = storageBySyncIdentifier[syncIdentifier]?.nightscoutObjectId,
++           Self.creationTime(ofObjectId: existing) != nil
++        {
++            return
++        }
+         let mapping = ObjectIDMapping(loopSyncIdentifier: syncIdentifier, nightscoutObjectId: objectId)
+         storageBySyncIdentifier[syncIdentifier] = mapping
+     }
+@@ -66,6 +82,43 @@ public struct ObjectIdCache: RawRepresentable, Equatable {
+         return storageBySyncIdentifier[syncIdentifier]?.nightscoutObjectId
+     }
+     
++    /// The treatments a sender had seen when the newest treatment it had fetched has the given objectId.
++    /// An objectId is known when it is not greater than the marker, comparing the lowercase hex strings.
++    /// Returns nil when the marker is not a valid ObjectId or its time is more than `maxMarkerTimeAhead` after now.
++    func knownTreatments(throughObjectId marker: String, now: Date = Date()) -> RemoteCommandContext.KnownTreatments? {
++        guard let markerTime = Self.creationTime(ofObjectId: marker),
++              TimeInterval(markerTime) <= now.addingTimeInterval(Self.maxMarkerTimeAhead).timeIntervalSince1970
++        else {
++            return nil
++        }
++        let marker = marker.lowercased()
++        var known = Set<String>()
++        var uploaded = Set<String>()
++        for mapping in storageBySyncIdentifier.values {
++            guard Self.creationTime(ofObjectId: mapping.nightscoutObjectId) != nil else {
++                continue
++            }
++            uploaded.insert(mapping.loopSyncIdentifier)
++            if mapping.nightscoutObjectId.lowercased() <= marker {
++                known.insert(mapping.loopSyncIdentifier)
++            }
++        }
++        return RemoteCommandContext.KnownTreatments(
++            syncIdentifiers: known,
++            uploadedSyncIdentifiers: uploaded,
++            recordedSince: recordingStartDate,
++            markerDate: Date(timeIntervalSince1970: TimeInterval(markerTime))
++        )
++    }
++    
++    /// The creation time, in seconds since 1970, held in the first 4 bytes of a 24 hex digit ObjectId
++    static func creationTime(ofObjectId objectId: String) -> UInt32? {
++        guard objectId.count == 24, objectId.allSatisfy({ $0.isASCII && $0.isHexDigit }) else {
++            return nil
++        }
++        return UInt32(objectId.prefix(8), radix: 16)
++    }
++    
+     // RawRepresentable
+     public init?(rawValue: RawValue) {
+         storageBySyncIdentifier = [:]
+@@ -79,9 +132,64 @@ public struct ObjectIdCache: RawRepresentable, Equatable {
+                 storageBySyncIdentifier[mapping.loopSyncIdentifier] = mapping
+             }
+         }
++        
++        recordingStartDate = rawValue["recordingStartDate"] as? Date ?? Date()
+     }
+         
+     public var rawValue: RawValue {
+-        return ["mappings": storageBySyncIdentifier.values.map { $0.rawValue }]
++        return [
++            "mappings": storageBySyncIdentifier.values.map { $0.rawValue },
++            "recordingStartDate": recordingStartDate
++        ]
++    }
++}
++
++protocol ObjectIdLookup {
++    func objectId(forSyncIdentifier syncIdentifier: String) async throws -> String?
++}
++
++/// Finds the objectId of a treatment in Nightscout by its syncIdentifier
++struct NightscoutObjectIdLookup: ObjectIdLookup {
++    let siteURL: URL
++    let apiSecret: String
++
++    /// Treatments are searched among those whose `created_at` is at most this long before now
++    static let searchInterval = TimeInterval(24 * 60 * 60)
++
++    func request(forSyncIdentifier syncIdentifier: String, now: Date = Date()) -> URLRequest? {
++        guard var components = URLComponents(url: siteURL.appendingPathComponent("api/v1/treatments.json"), resolvingAgainstBaseURL: false) else {
++            return nil
++        }
++        components.queryItems = [
++            URLQueryItem(name: "find[syncIdentifier]", value: syncIdentifier),
++            URLQueryItem(name: "find[created_at][$gte]", value: ISO8601DateFormatter().string(from: now.addingTimeInterval(-Self.searchInterval))),
++            URLQueryItem(name: "count", value: "2")
++        ]
++        guard let url = components.url else {
++            return nil
++        }
++        var request = URLRequest(url: url)
++        request.setValue("application/json", forHTTPHeaderField: "Accept")
++        if !apiSecret.isEmpty {
++            let digest = Insecure.SHA1.hash(data: Data(apiSecret.utf8))
++            request.setValue(digest.map { String(format: "%02x", $0) }.joined(), forHTTPHeaderField: "api-secret")
++        }
++        return request
++    }
++
++    func objectId(forSyncIdentifier syncIdentifier: String) async throws -> String? {
++        guard let request = request(forSyncIdentifier: syncIdentifier) else {
++            return nil
++        }
++        let (data, response) = try await URLSession.shared.data(for: request)
++        guard (response as? HTTPURLResponse)?.statusCode == 200,
++              let treatments = try JSONSerialization.jsonObject(with: data) as? [[String: Any]]
++        else {
++            return nil
++        }
++        return treatments.lazy
++            .filter { $0["syncIdentifier"] as? String == syncIdentifier }
++            .compactMap { $0["_id"] as? String }
++            .first { ObjectIdCache.creationTime(ofObjectId: $0) != nil }
+     }
+ }
+diff --git a/NightscoutService/NightscoutServiceKit/RemoteCommands/Actions/BolusAction.swift b/NightscoutService/NightscoutServiceKit/RemoteCommands/Actions/BolusAction.swift
+index 3a56d81..81eedf8 100644
+--- a/NightscoutService/NightscoutServiceKit/RemoteCommands/Actions/BolusAction.swift
++++ b/NightscoutService/NightscoutServiceKit/RemoteCommands/Actions/BolusAction.swift
+@@ -11,8 +11,12 @@ import Foundation
+ public struct BolusAction: Codable {
+     
+     public let amountInUnits: Double
++    public let sentAt: Date?
++    public let knownThroughId: String?
+     
+-    public init(amountInUnits: Double) {
++    public init(amountInUnits: Double, sentAt: Date? = nil, knownThroughId: String? = nil) {
+         self.amountInUnits = amountInUnits
++        self.sentAt = sentAt
++        self.knownThroughId = knownThroughId
+     }
+ }
+diff --git a/NightscoutService/NightscoutServiceKit/RemoteCommands/Actions/CarbAction.swift b/NightscoutService/NightscoutServiceKit/RemoteCommands/Actions/CarbAction.swift
+index 3865989..8d550ab 100644
+--- a/NightscoutService/NightscoutServiceKit/RemoteCommands/Actions/CarbAction.swift
++++ b/NightscoutService/NightscoutServiceKit/RemoteCommands/Actions/CarbAction.swift
+@@ -14,11 +14,15 @@ public struct CarbAction: Codable{
+     public let absorptionTime: TimeInterval?
+     public let foodType: String?
+     public let startDate: Date?
++    public let sentAt: Date?
++    public let knownThroughId: String?
+     
+-    public init(amountInGrams: Double, absorptionTime: TimeInterval? = nil, foodType: String? = nil, startDate: Date? = nil) {
++    public init(amountInGrams: Double, absorptionTime: TimeInterval? = nil, foodType: String? = nil, startDate: Date? = nil, sentAt: Date? = nil, knownThroughId: String? = nil) {
+         self.amountInGrams = amountInGrams
+         self.absorptionTime = absorptionTime
+         self.foodType = foodType
+         self.startDate = startDate
++        self.sentAt = sentAt
++        self.knownThroughId = knownThroughId
+     }
+ }
+diff --git a/NightscoutService/NightscoutServiceKit/RemoteCommands/V1/Notifications/BolusRemoteNotification.swift b/NightscoutService/NightscoutServiceKit/RemoteCommands/V1/Notifications/BolusRemoteNotification.swift
+index 1c14cdf..925b1fc 100644
+--- a/NightscoutService/NightscoutServiceKit/RemoteCommands/V1/Notifications/BolusRemoteNotification.swift
++++ b/NightscoutService/NightscoutServiceKit/RemoteCommands/V1/Notifications/BolusRemoteNotification.swift
+@@ -18,6 +18,8 @@ public struct BolusRemoteNotification: RemoteNotification, Codable {
+     public let otp: String?
+     public let enteredBy: String?
+     public let encryptedReturnNotification: String?
++    /// Nightscout `_id` of the newest treatment the sender had seen
++    public let knownThroughId: String?
+     
+     enum CodingKeys: String, CodingKey {
+         case remoteAddress = "remote-address"
+@@ -27,16 +29,21 @@ public struct BolusRemoteNotification: RemoteNotification, Codable {
+         case otp = "otp"
+         case enteredBy = "entered-by"
+         case encryptedReturnNotification = "encrypted_return_notification"
++        case knownThroughId = "known-through-id"
+     }
+     
+     func toRemoteAction() -> Action {
+-        return .bolusEntry(BolusAction(amountInUnits: amount))
++        return .bolusEntry(BolusAction(amountInUnits: amount, sentAt: sentAt, knownThroughId: knownThroughId))
+     }
+     
+     func otpValidationRequired() -> Bool {
+         return true
+     }
+     
++    func sentAtRequired() -> Bool {
++        return true
++    }
++    
+     public static func includedInNotification(_ notification: [String: Any]) -> Bool {
+         return notification["bolus-entry"] != nil
+     }
+diff --git a/NightscoutService/NightscoutServiceKit/RemoteCommands/V1/Notifications/CarbRemoteNotification.swift b/NightscoutService/NightscoutServiceKit/RemoteCommands/V1/Notifications/CarbRemoteNotification.swift
+index 6c238ed..24f816f 100644
+--- a/NightscoutService/NightscoutServiceKit/RemoteCommands/V1/Notifications/CarbRemoteNotification.swift
++++ b/NightscoutService/NightscoutServiceKit/RemoteCommands/V1/Notifications/CarbRemoteNotification.swift
+@@ -21,6 +21,8 @@ public struct CarbRemoteNotification: RemoteNotification, Codable {
+     public let otp: String?
+     public let enteredBy: String?
+     public let encryptedReturnNotification: String?
++    /// Nightscout `_id` of the newest treatment the sender had seen
++    public let knownThroughId: String?
+ 
+     enum CodingKeys: String, CodingKey {
+         case remoteAddress = "remote-address"
+@@ -33,6 +35,7 @@ public struct CarbRemoteNotification: RemoteNotification, Codable {
+         case otp = "otp"
+         case enteredBy = "entered-by"
+         case encryptedReturnNotification = "encrypted_return_notification"
++        case knownThroughId = "known-through-id"
+     }
+     
+     public func absorptionTime() -> TimeInterval? {
+@@ -43,7 +46,7 @@ public struct CarbRemoteNotification: RemoteNotification, Codable {
+     }
+     
+     func toRemoteAction() -> Action {
+-        let action = CarbAction(amountInGrams: amount, absorptionTime: absorptionTime(), foodType: foodType, startDate: startDate)
++        let action = CarbAction(amountInGrams: amount, absorptionTime: absorptionTime(), foodType: foodType, startDate: startDate, sentAt: sentAt, knownThroughId: knownThroughId)
+         return .carbsEntry(action)
+     }
+     
+@@ -51,6 +54,10 @@ public struct CarbRemoteNotification: RemoteNotification, Codable {
+         return true
+     }
+     
++    func sentAtRequired() -> Bool {
++        return true
++    }
++    
+     public static func includedInNotification(_ notification: [String: Any]) -> Bool {
+         return notification["carbs-entry"] != nil
+     }
+diff --git a/NightscoutService/NightscoutServiceKit/RemoteCommands/V1/Notifications/RemoteNotification.swift b/NightscoutService/NightscoutServiceKit/RemoteCommands/V1/Notifications/RemoteNotification.swift
+index 0c5f8e3..6830c4a 100644
+--- a/NightscoutService/NightscoutServiceKit/RemoteCommands/V1/Notifications/RemoteNotification.swift
++++ b/NightscoutService/NightscoutServiceKit/RemoteCommands/V1/Notifications/RemoteNotification.swift
+@@ -22,6 +22,7 @@ protocol RemoteNotification: Codable {
+     
+     func toRemoteAction() -> Action
+     func otpValidationRequired() -> Bool
++    func sentAtRequired() -> Bool
+     func getReturnNotificationInfo() -> ReturnNotificationInfo?
+     
+     static func includedInNotification(_ notification: [String: Any]) -> Bool
+@@ -29,6 +30,10 @@ protocol RemoteNotification: Codable {
+ 
+ extension RemoteNotification {
+     
++    func sentAtRequired() -> Bool {
++        return false
++    }
++    
+     var id: String {
+         //There is no unique identifier so we use the sent date when available
+         if let sentAt = sentAt {
+diff --git a/NightscoutService/NightscoutServiceKit/RemoteCommands/V1/RemoteCommandSourceV1.swift b/NightscoutService/NightscoutServiceKit/RemoteCommands/V1/RemoteCommandSourceV1.swift
+index 0165004..5869bcb 100644
+--- a/NightscoutService/NightscoutServiceKit/RemoteCommands/V1/RemoteCommandSourceV1.swift
++++ b/NightscoutService/NightscoutServiceKit/RemoteCommands/V1/RemoteCommandSourceV1.swift
+@@ -48,7 +48,12 @@ class RemoteCommandSourceV1: RemoteCommandSource {
+                 // https://github.com/LoopKit/Loop/issues/2174
+                 return
+             }
+-            try commandValidator.validate(remoteNotification: remoteNotification)
++            do {
++                try commandValidator.validate(remoteNotification: remoteNotification)
++            } catch {
++                await delegate.commandSourceV1(self, validationError: error, remoteNotification: remoteNotification)
++                throw error
++            }
+             try await delegate.commandSourceV1(self, handleAction: remoteNotification.toRemoteAction(), remoteNotification: remoteNotification)
+         } catch {
+             log.error("Remote Notification: %{public}@. Error: %{public}@", String(describing: notification), String(describing: error))
+@@ -60,6 +65,8 @@ class RemoteCommandSourceV1: RemoteCommandSource {
+ protocol RemoteCommandSourceV1Delegate: AnyObject {
+     func commandSourceV1(_: RemoteCommandSourceV1, handleAction action: Action, remoteNotification: RemoteNotification) async throws
+     func commandSourceV1(_: RemoteCommandSourceV1, uploadError error: Error, notification: [String: AnyObject]) async throws
++    /// Called when a command fails validation, before `uploadError`
++    func commandSourceV1(_: RemoteCommandSourceV1, validationError error: Error, remoteNotification: RemoteNotification) async
+ }
+ 
+ private actor RecentNotifications {
+diff --git a/NightscoutService/NightscoutServiceKit/RemoteCommands/Validators/RemoteCommandValidator.swift b/NightscoutService/NightscoutServiceKit/RemoteCommands/Validators/RemoteCommandValidator.swift
+index 634eb4e..fdb4002 100644
+--- a/NightscoutService/NightscoutServiceKit/RemoteCommands/Validators/RemoteCommandValidator.swift
++++ b/NightscoutService/NightscoutServiceKit/RemoteCommands/Validators/RemoteCommandValidator.swift
+@@ -8,11 +8,18 @@
+ 
+ struct RemoteCommandValidator {
+     
++    /// How far `sent-at` may be before the current time
++    static let maxSentAtAge = TimeInterval(12 * 60)
++
++    /// How far `sent-at` may be after the current time, for clock differences between the devices
++    static let maxSentAtAhead = TimeInterval(2 * 60)
++    
+     let otpManager: OTPManager
+-    let nowDateSource: () -> Date = {Date()}
++    let nowDateSource: () -> Date
+     
+-    internal init(otpManager: OTPManager) {
++    internal init(otpManager: OTPManager, nowDateSource: @escaping () -> Date = {Date()}) {
+         self.otpManager = otpManager
++        self.nowDateSource = nowDateSource
+     }
+     
+     func validate(remoteNotification: RemoteNotification) throws {
+@@ -22,7 +29,23 @@ struct RemoteCommandValidator {
+         }
+     }
+     
++    /// Commands that require `sent-at` are accepted until `expiration` or `maxSentAtAge` after `sent-at`, whichever is earlier
++    private func validateSentAt(remoteNotification: RemoteNotification) throws {
++        
++        guard let sentAt = remoteNotification.sentAt else {
++            throw NotificationValidationError.missingSentAt
++        }
++        
++        let age = nowDateSource().timeIntervalSince(sentAt)
++        guard age <= Self.maxSentAtAge, age >= -Self.maxSentAtAhead else {
++            throw NotificationValidationError.sentAtOutOfRange(sentAt)
++        }
++    }
++    
+     private func validateExpirationDate(remoteNotification: RemoteNotification) throws {
++        if remoteNotification.sentAtRequired() {
++            try validateSentAt(remoteNotification: remoteNotification)
++        }
+         
+         guard let expirationDate = remoteNotification.expiration else {
+             return //Skip validation if no date included
+@@ -45,6 +68,8 @@ struct RemoteCommandValidator {
+     enum NotificationValidationError: LocalizedError {
+         case missingOTP
+         case expiredNotification
++        case missingSentAt
++        case sentAtOutOfRange(Date)
+         
+         var errorDescription: String? {
+             switch  self {
+@@ -52,6 +77,12 @@ struct RemoteCommandValidator {
+                 return LocalizedString("Missing OTP", comment: "Remote command error description: Missing OTP.")
+             case .expiredNotification:
+                 return LocalizedString("Expired", comment: "Remote command error description: expired.")
++            case .missingSentAt:
++                return LocalizedString("Missing send time", comment: "Remote command error description: the command has no send time.")
++            case .sentAtOutOfRange(let sentAt):
++                let dateFormatter = DateFormatter()
++                dateFormatter.timeStyle = .short
++                return String(format: LocalizedString("Command sent at %1$@ is outside the accepted window of %2$d minutes before to %3$d minutes after the time on this phone. The clock on the sending device, or on the Nightscout server for commands sent through Nightscout, may be wrong.", comment: "Remote command error description: send time too far from now. (1: send time, 2: minutes before now, 3: minutes after now)"), dateFormatter.string(from: sentAt), Int(RemoteCommandValidator.maxSentAtAge / 60), Int(RemoteCommandValidator.maxSentAtAhead / 60))
+             }
+         }
+     }
+diff --git a/remote_window.loopcustomization b/remote_window.loopcustomization
+new file mode 100644
+index 0000000..e69de29
