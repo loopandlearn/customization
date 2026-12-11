@@ -1,9 +1,9 @@
 Submodule Loop contains modified content
 diff --git a/Loop/Loop.xcodeproj/project.pbxproj b/Loop/Loop.xcodeproj/project.pbxproj
-index c3d66500..2e54da47 100644
+index 9516e80c..608c63e9 100644
 --- a/Loop/Loop.xcodeproj/project.pbxproj
 +++ b/Loop/Loop.xcodeproj/project.pbxproj
-@@ -450,6 +450,7 @@
+@@ -452,6 +452,7 @@
  		A9C62D882331703100535612 /* Service.swift in Sources */ = {isa = PBXBuildFile; fileRef = A9C62D852331703000535612 /* Service.swift */; };
  		A9C62D892331703100535612 /* LoggingServicesManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = A9C62D862331703000535612 /* LoggingServicesManager.swift */; };
  		A9C62D8A2331703100535612 /* ServicesManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = A9C62D872331703000535612 /* ServicesManager.swift */; };
@@ -11,7 +11,7 @@ index c3d66500..2e54da47 100644
  		A9C62D8E2331708700535612 /* AuthenticationTableViewCell+NibLoadable.swift in Sources */ = {isa = PBXBuildFile; fileRef = A9C62D8D2331708700535612 /* AuthenticationTableViewCell+NibLoadable.swift */; };
  		A9CBE458248AB564008E7BA2 /* DoseStore+SimulatedCoreData.swift in Sources */ = {isa = PBXBuildFile; fileRef = A9CBE457248AB564008E7BA2 /* DoseStore+SimulatedCoreData.swift */; };
  		A9CBE45A248ACBE1008E7BA2 /* DosingDecisionStore+SimulatedCoreData.swift in Sources */ = {isa = PBXBuildFile; fileRef = A9CBE459248ACBE1008E7BA2 /* DosingDecisionStore+SimulatedCoreData.swift */; };
-@@ -1292,6 +1293,7 @@
+@@ -1299,6 +1300,7 @@
  		A9C62D852331703000535612 /* Service.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = Service.swift; sourceTree = "<group>"; };
  		A9C62D862331703000535612 /* LoggingServicesManager.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = LoggingServicesManager.swift; sourceTree = "<group>"; };
  		A9C62D872331703000535612 /* ServicesManager.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = ServicesManager.swift; sourceTree = "<group>"; };
@@ -19,7 +19,7 @@ index c3d66500..2e54da47 100644
  		A9C62D8D2331708700535612 /* AuthenticationTableViewCell+NibLoadable.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = "AuthenticationTableViewCell+NibLoadable.swift"; sourceTree = "<group>"; };
  		A9CBE457248AB564008E7BA2 /* DoseStore+SimulatedCoreData.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "DoseStore+SimulatedCoreData.swift"; sourceTree = "<group>"; };
  		A9CBE459248ACBE1008E7BA2 /* DosingDecisionStore+SimulatedCoreData.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "DosingDecisionStore+SimulatedCoreData.swift"; sourceTree = "<group>"; };
-@@ -2306,6 +2308,7 @@
+@@ -2317,6 +2319,7 @@
  				7E69CFFB2A16A77E00203CBD /* ResetLoopManager.swift */,
  				A9C62D852331703000535612 /* Service.swift */,
  				A9C62D872331703000535612 /* ServicesManager.swift */,
@@ -27,7 +27,7 @@ index c3d66500..2e54da47 100644
  				C1F7822527CC056900C0919A /* SettingsManager.swift */,
  				A96DAC2B2838F31200D94E38 /* SharedLogging.swift */,
  				E9BB27AA23B85C3500FB4987 /* SleepStore.swift */,
-@@ -3792,6 +3795,7 @@
+@@ -3805,6 +3808,7 @@
  				A96DAC242838325900D94E38 /* DiagnosticLog.swift in Sources */,
  				A9CBE45A248ACBE1008E7BA2 /* DosingDecisionStore+SimulatedCoreData.swift in Sources */,
  				A9C62D8A2331703100535612 /* ServicesManager.swift in Sources */,
@@ -36,10 +36,10 @@ index c3d66500..2e54da47 100644
  				A9347F2F24E7508A00C99C34 /* WatchHistoricalCarbs.swift in Sources */,
  				C10509792D8B636900118A37 /* Environment+TemporaryPresetsManager.swift in Sources */,
 diff --git a/Loop/Loop/Managers/DeviceDataManager.swift b/Loop/Loop/Managers/DeviceDataManager.swift
-index 4728ea95..5e4e4814 100644
+index d4d18635..7899426b 100644
 --- a/Loop/Loop/Managers/DeviceDataManager.swift
 +++ b/Loop/Loop/Managers/DeviceDataManager.swift
-@@ -828,18 +828,27 @@ extension DeviceDataManager {
+@@ -821,18 +821,27 @@ extension DeviceDataManager {
          metadata.activationType = activationType
          let doseId = await newDoseId(for: metadata)
  
@@ -69,10 +69,10 @@ index 4728ea95..5e4e4814 100644
      }
  
 diff --git a/Loop/Loop/Managers/LoopAppManager.swift b/Loop/Loop/Managers/LoopAppManager.swift
-index 8b12cac3..d52aea9a 100644
+index ba0b6054..42e679c2 100644
 --- a/Loop/Loop/Managers/LoopAppManager.swift
 +++ b/Loop/Loop/Managers/LoopAppManager.swift
-@@ -380,6 +380,7 @@ class LoopAppManager: NSObject {
+@@ -383,6 +383,7 @@ class LoopAppManager: NSObject {
              servicesManagerDelegate: loopDataManager,
              servicesManagerDosingDelegate: self
          )
@@ -80,7 +80,7 @@ index 8b12cac3..d52aea9a 100644
  
          statefulPluginManager = StatefulPluginManager(pluginManager: pluginManager, servicesManager: servicesManager)
  
-@@ -1104,6 +1105,29 @@ extension LoopAppManager: ServicesManagerDosingDelegate {
+@@ -1107,6 +1108,29 @@ extension LoopAppManager: ServicesManagerDosingDelegate {
      }
  }
  
@@ -435,7 +435,7 @@ index 00000000..2d87bf34
 +    }
 +}
 diff --git a/Loop/Loop/Managers/ServicesManager.swift b/Loop/Loop/Managers/ServicesManager.swift
-index 847d1700..6d06b214 100644
+index 2e9a0865..eabe9224 100644
 --- a/Loop/Loop/Managers/ServicesManager.swift
 +++ b/Loop/Loop/Managers/ServicesManager.swift
 @@ -35,6 +35,8 @@ class ServicesManager {
@@ -469,11 +469,11 @@ index 847d1700..6d06b214 100644
 @@ -341,6 +352,10 @@ extension ServicesManager: ServiceDelegate {
      }
  
-     func deliverRemoteBolus(amountInUnits: Double, decisionId: UUID?, request: DoseMetadata.RemoteRequest?) async throws {
+     func deliverRemoteBolus(amountInUnits: Double, decisionId: UUID?, request: RemoteRequest?) async throws {
 +        try await deliverRemoteBolus(amountInUnits: amountInUnits, decisionId: decisionId, request: request, context: nil)
 +    }
 +
-+    func deliverRemoteBolus(amountInUnits: Double, decisionId: UUID?, request: DoseMetadata.RemoteRequest?, context: RemoteCommandContext?) async throws {
++    func deliverRemoteBolus(amountInUnits: Double, decisionId: UUID?, request: RemoteRequest?, context: RemoteCommandContext?) async throws {
          do {
              
              guard amountInUnits > 0 else {
@@ -512,32 +512,39 @@ index 847d1700..6d06b214 100644
          case invalidBolus
 Submodule LoopKit contains modified content
 diff --git a/LoopKit/LoopKit/Service/Remote/RemoteActionDelegate.swift b/LoopKit/LoopKit/Service/Remote/RemoteActionDelegate.swift
-index d244911f..a46e59fe 100644
+index 73e6f40c..d364ce09 100644
 --- a/LoopKit/LoopKit/Service/Remote/RemoteActionDelegate.swift
 +++ b/LoopKit/LoopKit/Service/Remote/RemoteActionDelegate.swift
-@@ -15,10 +15,60 @@ public protocol RemoteActionDelegate: AnyObject {
+@@ -15,6 +15,10 @@ public protocol RemoteActionDelegate: AnyObject {
      func deliverRemoteBolus(amountInUnits: Double, decisionId: UUID?) async throws
      /// Delivers a bolus for a remote command; the request is kept in the dose's metadata.
-     func deliverRemoteBolus(amountInUnits: Double, decisionId: UUID?, request: DoseMetadata.RemoteRequest?) async throws
+     func deliverRemoteBolus(amountInUnits: Double, decisionId: UUID?, request: RemoteRequest?) async throws
 +    /// Delivers a bolus for a remote command, rejecting it when the context shows insulin the sender had not seen.
-+    func deliverRemoteBolus(amountInUnits: Double, decisionId: UUID?, request: DoseMetadata.RemoteRequest?, context: RemoteCommandContext?) async throws
++    func deliverRemoteBolus(amountInUnits: Double, decisionId: UUID?, request: RemoteRequest?, context: RemoteCommandContext?) async throws
 +    /// Adds carbs for a remote command, rejecting them when the context shows carb entries the sender had not seen.
 +    func deliverRemoteCarbs(amountInGrams: Double, absorptionTime: TimeInterval?, foodType: String?, startDate: Date?, context: RemoteCommandContext?) async throws
- }
  
- extension RemoteActionDelegate {
-     public func deliverRemoteBolus(amountInUnits: Double, decisionId: UUID?, request: DoseMetadata.RemoteRequest?) async throws {
+     /// The remote actions this app performs. A service can upload this so a caregiver's app offers only these.
+     var supportedRemoteActions: Set<RemoteActionKind> { get }
+@@ -40,6 +44,14 @@ extension RemoteActionDelegate {
          try await deliverRemoteBolus(amountInUnits: amountInUnits, decisionId: decisionId)
      }
-+
-+    public func deliverRemoteBolus(amountInUnits: Double, decisionId: UUID?, request: DoseMetadata.RemoteRequest?, context: RemoteCommandContext?) async throws {
+ 
++    public func deliverRemoteBolus(amountInUnits: Double, decisionId: UUID?, request: RemoteRequest?, context: RemoteCommandContext?) async throws {
 +        try await deliverRemoteBolus(amountInUnits: amountInUnits, decisionId: decisionId, request: request)
 +    }
 +
 +    public func deliverRemoteCarbs(amountInGrams: Double, absorptionTime: TimeInterval?, foodType: String?, startDate: Date?, context: RemoteCommandContext?) async throws {
 +        try await deliverRemoteCarbs(amountInGrams: amountInGrams, absorptionTime: absorptionTime, foodType: foodType, startDate: startDate)
 +    }
-+}
++
+     public var supportedRemoteActions: Set<RemoteActionKind> {
+         [.override, .cancelOverride, .carbs, .bolus]
+     }
+@@ -90,3 +102,41 @@ public struct RemoteActionKind: RawRepresentable, Hashable, Codable, Sendable {
+     /// The profile actions.
+     public static let profileActions: Set<RemoteActionKind> = [.profileSwitch, .profileSave, .profileDelete, .scheduledSwitchesSave]
+ }
 +
 +/// An error that ends a remote command with its own reply to the sender.
 +public protocol RemoteCommandRejection: LocalizedError {
@@ -575,7 +582,7 @@ index d244911f..a46e59fe 100644
 +        self.sentAt = sentAt
 +        self.knownTreatments = knownTreatments
 +    }
- }
++}
 Submodule NightscoutService contains modified content
 diff --git a/NightscoutService/NightscoutServiceKit/Extensions/NightscoutUploader.swift b/NightscoutService/NightscoutServiceKit/Extensions/NightscoutUploader.swift
 index 4a85888..560627f 100644
@@ -647,7 +654,7 @@ index 4a85888..560627f 100644
          }
      }
 diff --git a/NightscoutService/NightscoutServiceKit/NightscoutService.swift b/NightscoutService/NightscoutServiceKit/NightscoutService.swift
-index 07447a6..39a6ba4 100644
+index 07447a6..25ed53b 100644
 --- a/NightscoutService/NightscoutServiceKit/NightscoutService.swift
 +++ b/NightscoutService/NightscoutServiceKit/NightscoutService.swift
 @@ -31,9 +31,21 @@ public final class NightscoutService: Service {
@@ -850,7 +857,7 @@ index 07447a6..39a6ba4 100644
              case .bolusEntry(let bolusCommand):
                  commandType = .bolus
 -                try await self.serviceDelegate?.deliverRemoteBolus(amountInUnits: bolusCommand.amountInUnits, decisionId: nil)
-+                let request = DoseMetadata.RemoteRequest(
++                let request = RemoteRequest(
 +                    serviceIdentifier: pluginIdentifier,
 +                    requestId: remoteNotification.id,
 +                    requester: remoteNotification.enteredBy,
