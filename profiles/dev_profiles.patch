@@ -1,6 +1,6 @@
 Submodule Loop contains modified content
 diff --git a/Loop/Loop/Managers/DeviceDataManager.swift b/Loop/Loop/Managers/DeviceDataManager.swift
-index d4d18635..74a3e8f1 100644
+index d4d18635..f8c5d06a 100644
 --- a/Loop/Loop/Managers/DeviceDataManager.swift
 +++ b/Loop/Loop/Managers/DeviceDataManager.swift
 @@ -168,6 +168,15 @@ final class DeviceDataManager {
@@ -164,7 +164,7 @@ index d4d18635..74a3e8f1 100644
 +        try await activateTherapyProfile(named: name, expectedFingerprint: expectedFingerprint, trigger: trigger, request: nil)
 +    }
 +
-+    func activateTherapyProfile(named name: String, expectedFingerprint: String?, trigger: TherapyProfileSwitchTrigger, request: DoseMetadata.RemoteRequest?) async throws {
++    func activateTherapyProfile(named name: String, expectedFingerprint: String?, trigger: TherapyProfileSwitchTrigger, request: RemoteRequest?) async throws {
 +        let now = Date()
 +        try await loggingFailure("Activating therapy profile \(name) (\(trigger.rawValue))") {
 +            try await self.activateTherapyProfile(named: name, expectedFingerprint: expectedFingerprint, trigger: trigger, request: request, at: now)
@@ -174,7 +174,7 @@ index d4d18635..74a3e8f1 100644
 +
 +    /// Validates, writes the basal schedule to the pump, then sets the four schedules, the active name and the trigger
 +    /// in one change. Scheduled starts up to `date`, the time of the switch, are settled in the same change.
-+    private func activateTherapyProfile(named name: String, expectedFingerprint: String?, trigger: TherapyProfileSwitchTrigger, request: DoseMetadata.RemoteRequest? = nil, at date: Date) async throws {
++    private func activateTherapyProfile(named name: String, expectedFingerprint: String?, trigger: TherapyProfileSwitchTrigger, request: RemoteRequest? = nil, at date: Date) async throws {
 +        try beginTherapyProfileChange()
 +        defer { therapyProfileChangeInProgress = false }
 +
@@ -639,10 +639,10 @@ index d4d18635..74a3e8f1 100644
  extension DeviceDataManager: BolusStateProvider {
      var bolusState: LoopKit.PumpManagerStatus.BolusState? {
 diff --git a/Loop/Loop/Managers/LoopAppManager.swift b/Loop/Loop/Managers/LoopAppManager.swift
-index 7898550c..98af7174 100644
+index ba0b6054..dc419199 100644
 --- a/Loop/Loop/Managers/LoopAppManager.swift
 +++ b/Loop/Loop/Managers/LoopAppManager.swift
-@@ -408,6 +408,7 @@ class LoopAppManager: NSObject {
+@@ -411,6 +411,7 @@ class LoopAppManager: NSObject {
  
          dosingDecisionStore.delegate = deviceDataManager
          remoteDataServicesManager.delegate = deviceDataManager
@@ -650,7 +650,7 @@ index 7898550c..98af7174 100644
  
          let criticalEventLogs: [CriticalEventLog] = [settingsManager.settingsStore!, glucoseStore, carbStore, dosingDecisionStore, doseStore, temporaryPresetsManager.presetHistory, deviceDataManager.deviceLog, alertManager.alertStore]
          criticalEventLogExportManager = CriticalEventLogExportManager(logs: criticalEventLogs,
-@@ -540,6 +541,9 @@ class LoopAppManager: NSObject {
+@@ -543,6 +544,9 @@ class LoopAppManager: NSObject {
      }
  
      private func loopCycleDidComplete() async {
@@ -660,7 +660,7 @@ index 7898550c..98af7174 100644
          DispatchQueue.main.asyncAfter(deadline: .now() + 5) {
              self.widgetLog.default("Refreshing widget. Reason: Loop completed")
              WidgetCenter.shared.reloadAllTimelines()
-@@ -683,6 +687,9 @@ class LoopAppManager: NSObject {
+@@ -686,6 +690,9 @@ class LoopAppManager: NSObject {
          ], animated: true)
  
          await deviceDataManager.refreshDeviceData()
@@ -670,7 +670,7 @@ index 7898550c..98af7174 100644
  
          handleRemoteNotificationFromLaunchOptions()
  
-@@ -971,7 +978,10 @@ extension LoopAppManager: UNUserNotificationCenterDelegate {
+@@ -974,7 +981,10 @@ extension LoopAppManager: UNUserNotificationCenterDelegate {
               LoopNotificationCategory.remoteBolusFailure.rawValue,
               LoopNotificationCategory.remoteCarbs.rawValue,
               LoopNotificationCategory.remoteCarbsFailure.rawValue,
@@ -682,10 +682,10 @@ index 7898550c..98af7174 100644
              completionHandler([.badge, .sound, .list, .banner])
          default:
 diff --git a/Loop/Loop/Managers/RemoteDataServicesManager.swift b/Loop/Loop/Managers/RemoteDataServicesManager.swift
-index c4170acc..1564d37a 100644
+index 17a96a04..874e5a13 100644
 --- a/Loop/Loop/Managers/RemoteDataServicesManager.swift
 +++ b/Loop/Loop/Managers/RemoteDataServicesManager.swift
-@@ -796,6 +796,9 @@ extension RemoteDataServicesManager {
+@@ -798,6 +798,9 @@ extension RemoteDataServicesManager {
      
      public func remoteNotificationWasReceived(_ notification: [String: AnyObject]) async throws {
          let service = try serviceForPushNotification(notification)
@@ -696,7 +696,7 @@ index c4170acc..1564d37a 100644
      }
      
 diff --git a/Loop/Loop/Managers/ServicesManager.swift b/Loop/Loop/Managers/ServicesManager.swift
-index 7f15eedb..4fe782f7 100644
+index 2e9a0865..44d4b793 100644
 --- a/Loop/Loop/Managers/ServicesManager.swift
 +++ b/Loop/Loop/Managers/ServicesManager.swift
 @@ -30,6 +30,7 @@ class ServicesManager {
@@ -715,7 +715,7 @@ index 7f15eedb..4fe782f7 100644
 +// MARK: - Therapy profiles
 +
 +extension ServicesManager: TherapyProfileRemoteActionDelegate {
-+    func switchRemoteTherapyProfile(name: String, expectedFingerprint: String, request: DoseMetadata.RemoteRequest?) async throws {
++    func switchRemoteTherapyProfile(name: String, expectedFingerprint: String, request: RemoteRequest?) async throws {
 +        do {
 +            try await availableTherapyProfileDelegate().activateTherapyProfile(named: name, expectedFingerprint: expectedFingerprint, trigger: .remote, request: request)
 +            NotificationManager.sendRemoteTherapyProfileNotification(message: Self.remoteMessage(String(format: NSLocalizedString("Profile '%1$@' activated", comment: "Remote profile switch notification (1: profile name)"), name), request: request), category: .remoteProfile)
@@ -726,7 +726,7 @@ index 7f15eedb..4fe782f7 100644
 +        await remoteDataServicesManager.performUpload(for: .settings)
 +    }
 +
-+    func saveRemoteTherapyProfile(_ profile: TherapyProfile, originalName: String?, expectedFingerprint: String?, request: DoseMetadata.RemoteRequest?) async throws {
++    func saveRemoteTherapyProfile(_ profile: TherapyProfile, originalName: String?, expectedFingerprint: String?, request: RemoteRequest?) async throws {
 +        do {
 +            if originalName != nil, expectedFingerprint == nil {
 +                throw TherapyProfileError.fingerprintRequired
@@ -740,7 +740,7 @@ index 7f15eedb..4fe782f7 100644
 +        await remoteDataServicesManager.performUpload(for: .settings)
 +    }
 +
-+    func deleteRemoteTherapyProfile(name: String, expectedFingerprint: String, request: DoseMetadata.RemoteRequest?) async throws {
++    func deleteRemoteTherapyProfile(name: String, expectedFingerprint: String, request: RemoteRequest?) async throws {
 +        do {
 +            let delegate = try availableTherapyProfileDelegate()
 +            let removedSwitches = delegate.scheduledProfileSwitches.filter { $0.profileName == name }.count
@@ -757,7 +757,7 @@ index 7f15eedb..4fe782f7 100644
 +        await remoteDataServicesManager.performUpload(for: .settings)
 +    }
 +
-+    func saveRemoteScheduledProfileSwitches(_ entries: [ScheduledProfileSwitch], expectedFingerprint: String, request: DoseMetadata.RemoteRequest?) async throws {
++    func saveRemoteScheduledProfileSwitches(_ entries: [ScheduledProfileSwitch], expectedFingerprint: String, request: RemoteRequest?) async throws {
 +        do {
 +            try await availableTherapyProfileDelegate().saveScheduledProfileSwitches(entries, expectedFingerprint: expectedFingerprint)
 +            let descriptions = ScheduledProfileSwitches.sortedAsWeek(entries).map { entry in
@@ -777,7 +777,7 @@ index 7f15eedb..4fe782f7 100644
 +    }
 +
 +    /// `message` with who sent the remote command, when the service says.
-+    private static func remoteMessage(_ message: String, request: DoseMetadata.RemoteRequest?) -> String {
++    private static func remoteMessage(_ message: String, request: RemoteRequest?) -> String {
 +        guard let requester = request?.requester, !requester.isEmpty else {
 +            return message
 +        }
@@ -1695,7 +1695,7 @@ index 358ea92b..6ef3d4e3 100644
              return NSLocalizedString("Insulin Type", comment: "Setup change item for the insulin type")
          case .insulinModel:
 diff --git a/Loop/Loop/Views/SettingsView.swift b/Loop/Loop/Views/SettingsView.swift
-index 0d0e1ac8..58eb655d 100644
+index 3664cdea..bfc71189 100644
 --- a/Loop/Loop/Views/SettingsView.swift
 +++ b/Loop/Loop/Views/SettingsView.swift
 @@ -55,6 +55,7 @@ struct SettingsView: View {
@@ -1717,7 +1717,7 @@ index 0d0e1ac8..58eb655d 100644
                      }
                  }
                  .environmentObject(displayGlucosePreference)
-@@ -465,6 +470,13 @@ extension SettingsView {
+@@ -481,6 +486,13 @@ extension SettingsView {
                  .accessibilityIdentifier("button_TherapySettings")
              }
  
@@ -1732,7 +1732,7 @@ index 0d0e1ac8..58eb655d 100644
                  item.view
              }
 diff --git a/Loop/LoopCore/LoopSettings.swift b/Loop/LoopCore/LoopSettings.swift
-index 43d1afa9..23dcdebc 100644
+index 43d1afa9..c0143955 100644
 --- a/Loop/LoopCore/LoopSettings.swift
 +++ b/Loop/LoopCore/LoopSettings.swift
 @@ -43,7 +43,25 @@ public struct LoopSettings: Equatable {
@@ -1757,7 +1757,7 @@ index 43d1afa9..23dcdebc 100644
 +    public var activeProfileSwitchTrigger: TherapyProfileSwitchTrigger?
 +
 +    /// The remote command that made the active profile change last; nil unless the trigger is remote.
-+    public var activeProfileSwitchRequest: DoseMetadata.RemoteRequest?
++    public var activeProfileSwitchRequest: RemoteRequest?
 +
      public var glucoseUnit: LoopUnit? {
          return glucoseTargetRangeSchedule?.unit
@@ -1773,7 +1773,7 @@ index 43d1afa9..23dcdebc 100644
 +        scheduledSwitches: [ScheduledProfileSwitch] = [],
 +        scheduledSwitchesSettledAt: Date? = nil,
 +        activeProfileSwitchTrigger: TherapyProfileSwitchTrigger? = nil,
-+        activeProfileSwitchRequest: DoseMetadata.RemoteRequest? = nil
++        activeProfileSwitchRequest: RemoteRequest? = nil
      ) {
          self.dosingEnabled = dosingEnabled
          self.glucoseTargetRangeSchedule = glucoseTargetRangeSchedule
@@ -1844,47 +1844,11 @@ index 43d1afa9..23dcdebc 100644
  }
  
 Submodule LoopKit contains modified content
-diff --git a/LoopKit/LoopKit/Notification/LoopNotificationCategory.swift b/LoopKit/LoopKit/Notification/LoopNotificationCategory.swift
-index 80fda6b3..a4df4bea 100644
---- a/LoopKit/LoopKit/Notification/LoopNotificationCategory.swift
-+++ b/LoopKit/LoopKit/Notification/LoopNotificationCategory.swift
-@@ -22,6 +22,8 @@ public enum LoopNotificationCategory: String {
-     case remoteBolusFailure
-     case remoteCarbs
-     case remoteCarbsFailure
-+    case remoteProfile
-+    case remoteProfileFailure
-     case missedMeal
-     case presetReminder
-     case scheduledProfileSwitch
-diff --git a/LoopKit/LoopKit/ScheduledProfileSwitch.swift b/LoopKit/LoopKit/ScheduledProfileSwitch.swift
-index 2f0e5a18..746e1c73 100644
---- a/LoopKit/LoopKit/ScheduledProfileSwitch.swift
-+++ b/LoopKit/LoopKit/ScheduledProfileSwitch.swift
-@@ -113,7 +113,7 @@ public enum ScheduledProfileSwitchError: LocalizedError, Equatable {
-         case .slotTaken(let existing):
-             return String(format: LocalizedString("%1$@ already starts %2$@", comment: "Scheduled switch error: another start has the same weekday and time (1: profile name, 2: weekday and time)"), existing.profileName, existing.localizedWeekdayAndTime)
-         case .conflict:
--            return LocalizedString("The scheduled switches changed after they were read. Review them and make the change again.", comment: "Scheduled switch error: fingerprint mismatch")
-+            return LocalizedString("The scheduled switches changed on the phone after they were uploaded. Review them again and resend.", comment: "Scheduled switch error: fingerprint mismatch")
-         }
-     }
- }
-@@ -172,7 +172,8 @@ public enum ScheduledProfileSwitches {
-         }
-     }
- 
--    /// Identifies the list, so a change made from an outdated copy is refused. Each entry is `profile=<name>;weekday=<1–7>;date=-;time=<seconds>;paused=<bool>`;
-+    /// Identifies the list, so a change made from an outdated copy is refused. A follower computes it from the uploaded
-+    /// list and sends it when it replaces the list. Each entry is `profile=<name>;weekday=<1–7>;date=-;time=<seconds>;paused=<bool>`;
-     /// the sorted entries are joined with `|`, hashed with SHA-256, first 16 hex characters. Identifiers are not part of it.
-     public static func fingerprint(_ entries: [ScheduledProfileSwitch]) -> String {
-         TherapyProfile.fingerprint(canonical: canonicalFingerprintString(entries))
 diff --git a/LoopKit/LoopKit/Service/RemoteDataService.swift b/LoopKit/LoopKit/Service/RemoteDataService.swift
-index 47755614..6deead23 100644
+index 68eba13d..c1b96cbd 100644
 --- a/LoopKit/LoopKit/Service/RemoteDataService.swift
 +++ b/LoopKit/LoopKit/Service/RemoteDataService.swift
-@@ -158,3 +158,26 @@ public extension RemoteDataService {
+@@ -159,3 +159,26 @@ public extension RemoteDataService {
  
      var exerciseDataDescription: String? { return nil }
  }
@@ -1902,317 +1866,15 @@ index 47755614..6deead23 100644
 +    // `expectedFingerprint` is the fingerprint the caregiver saw, as uploaded with the profiles; `request` says who sent the command.
 +
 +    /// Activates the profile named `name` when it matches `expectedFingerprint`.
-+    func switchRemoteTherapyProfile(name: String, expectedFingerprint: String, request: DoseMetadata.RemoteRequest?) async throws
++    func switchRemoteTherapyProfile(name: String, expectedFingerprint: String, request: RemoteRequest?) async throws
 +    /// Creates `profile` when `originalName` is nil, else updates that profile. An update requires an
 +    /// `expectedFingerprint` and throws `TherapyProfileError.fingerprintRequired` without one.
-+    func saveRemoteTherapyProfile(_ profile: TherapyProfile, originalName: String?, expectedFingerprint: String?, request: DoseMetadata.RemoteRequest?) async throws
++    func saveRemoteTherapyProfile(_ profile: TherapyProfile, originalName: String?, expectedFingerprint: String?, request: RemoteRequest?) async throws
 +    /// Deletes the profile named `name` when it matches `expectedFingerprint`.
-+    func deleteRemoteTherapyProfile(name: String, expectedFingerprint: String, request: DoseMetadata.RemoteRequest?) async throws
++    func deleteRemoteTherapyProfile(name: String, expectedFingerprint: String, request: RemoteRequest?) async throws
 +    /// Replaces the scheduled profile switches when the current list matches `expectedFingerprint`.
-+    func saveRemoteScheduledProfileSwitches(_ entries: [ScheduledProfileSwitch], expectedFingerprint: String, request: DoseMetadata.RemoteRequest?) async throws
++    func saveRemoteScheduledProfileSwitches(_ entries: [ScheduledProfileSwitch], expectedFingerprint: String, request: RemoteRequest?) async throws
 +}
-diff --git a/LoopKit/LoopKit/SettingsStore.swift b/LoopKit/LoopKit/SettingsStore.swift
-index 72699626..6b2111c2 100644
---- a/LoopKit/LoopKit/SettingsStore.swift
-+++ b/LoopKit/LoopKit/SettingsStore.swift
-@@ -325,6 +325,10 @@ public struct StoredSettings: Equatable {
-     // This is the user's display preference glucose unit. TODO: Rename?
-     public var bloodGlucoseUnit: LoopUnit?
-     public var automaticDosingStrategy: AutomaticDosingStrategy
-+    /// The basal rates the pump supports, or nil when no pump is configured.
-+    public var pumpSupportedBasalRates: [Double]?
-+    /// The most basal rate entries the pump can store, or nil when no pump is configured.
-+    public var pumpMaximumBasalScheduleEntryCount: Int?
-     /// Every profile with Default first, or empty when Default, holding the live schedules, is the only one. The
-     /// active profile's entry may lag the live schedules; `resolvedTherapyProfiles` has the current values.
-     public var therapyProfiles: [TherapyProfile]
-@@ -336,6 +340,8 @@ public struct StoredSettings: Equatable {
-     public var scheduledSwitchesSettledAt: Date?
-     /// What made the active profile change last.
-     public var activeProfileSwitchTrigger: TherapyProfileSwitchTrigger?
-+    /// The remote command that made the active profile change last; nil unless the trigger is remote.
-+    public var activeProfileSwitchRequest: DoseMetadata.RemoteRequest?
-     public var syncIdentifier: UUID
- 
-     public init(date: Date = Date(),
-@@ -359,11 +365,14 @@ public struct StoredSettings: Equatable {
-                 pumpDevice: HKDevice? = nil,
-                 bloodGlucoseUnit: LoopUnit? = nil,
-                 automaticDosingStrategy: AutomaticDosingStrategy = .tempBasalOnly,
-+                pumpSupportedBasalRates: [Double]? = nil,
-+                pumpMaximumBasalScheduleEntryCount: Int? = nil,
-                 therapyProfiles: [TherapyProfile] = [],
-                 activeProfileName: String? = nil,
-                 scheduledSwitches: [ScheduledProfileSwitch] = [],
-                 scheduledSwitchesSettledAt: Date? = nil,
-                 activeProfileSwitchTrigger: TherapyProfileSwitchTrigger? = nil,
-+                activeProfileSwitchRequest: DoseMetadata.RemoteRequest? = nil,
-                 syncIdentifier: UUID = UUID()) {
-         self.date = date
-         self.controllerTimeZone = controllerTimeZone
-@@ -386,11 +395,14 @@ public struct StoredSettings: Equatable {
-         self.pumpDevice = pumpDevice
-         self.bloodGlucoseUnit = bloodGlucoseUnit
-         self.automaticDosingStrategy = automaticDosingStrategy
-+        self.pumpSupportedBasalRates = pumpSupportedBasalRates
-+        self.pumpMaximumBasalScheduleEntryCount = pumpMaximumBasalScheduleEntryCount
-         self.therapyProfiles = therapyProfiles
-         self.activeProfileName = activeProfileName
-         self.scheduledSwitches = scheduledSwitches
-         self.scheduledSwitchesSettledAt = scheduledSwitchesSettledAt
-         self.activeProfileSwitchTrigger = activeProfileSwitchTrigger
-+        self.activeProfileSwitchRequest = activeProfileSwitchRequest
-         self.syncIdentifier = syncIdentifier
-     }
- }
-@@ -410,6 +422,17 @@ extension StoredSettings {
-     public var resolvedTherapyProfiles: [TherapyProfile] {
-         TherapyProfiles.resolved(therapyProfiles, activeProfileName: activeProfileName, live: liveTherapyProfile)
-     }
-+
-+    /// The rules profiles were checked against with these settings, or nil when no pump was configured.
-+    public var therapyProfileValidator: TherapyProfileValidator? {
-+        guard let pumpSupportedBasalRates else {
-+            return nil
-+        }
-+        return TherapyProfileValidator(supportedBasalRates: pumpSupportedBasalRates,
-+                                       maximumBasalRatePerHour: maximumBasalRatePerHour,
-+                                       maximumBasalScheduleEntryCount: pumpMaximumBasalScheduleEntryCount,
-+                                       suspendThreshold: suspendThreshold)
-+    }
- }
- 
- /// An element that decodes as nil when it can not be read, so one unreadable element does not lose the settings
-@@ -450,11 +473,14 @@ extension StoredSettings: Codable {
-                   pumpDevice: try container.decodeIfPresent(CodableDevice.self, forKey: .pumpDevice)?.device,
-                   bloodGlucoseUnit: bloodGlucoseUnit,
-                   automaticDosingStrategy: try container.decodeIfPresent(AutomaticDosingStrategy.self, forKey: .automaticDosingStrategy) ?? .tempBasalOnly,
-+                  pumpSupportedBasalRates: try container.decodeIfPresent([Double].self, forKey: .pumpSupportedBasalRates),
-+                  pumpMaximumBasalScheduleEntryCount: try container.decodeIfPresent(Int.self, forKey: .pumpMaximumBasalScheduleEntryCount),
-                   therapyProfiles: (try? container.decodeIfPresent([Lossy<TherapyProfile>].self, forKey: .therapyProfiles))??.compactMap(\.value) ?? [],
-                   activeProfileName: try container.decodeIfPresent(String.self, forKey: .activeProfileName),
-                   scheduledSwitches: (try? container.decodeIfPresent([Lossy<ScheduledProfileSwitch>].self, forKey: .scheduledSwitches))??.compactMap(\.value) ?? [],
-                   scheduledSwitchesSettledAt: try container.decodeIfPresent(Date.self, forKey: .scheduledSwitchesSettledAt),
-                   activeProfileSwitchTrigger: try container.decodeIfPresent(TherapyProfileSwitchTrigger.self, forKey: .activeProfileSwitchTrigger),
-+                  activeProfileSwitchRequest: try? container.decodeIfPresent(DoseMetadata.RemoteRequest.self, forKey: .activeProfileSwitchRequest),
-                   syncIdentifier: try container.decode(UUID.self, forKey: .syncIdentifier))
-     }
- 
-@@ -482,6 +508,8 @@ extension StoredSettings: Codable {
-         try container.encodeIfPresent(pumpDevice.map { CodableDevice($0) }, forKey: .pumpDevice)
-         try container.encode(bloodGlucoseUnit.unitString, forKey: .bloodGlucoseUnit)
-         try container.encode(automaticDosingStrategy, forKey: .automaticDosingStrategy)
-+        try container.encodeIfPresent(pumpSupportedBasalRates, forKey: .pumpSupportedBasalRates)
-+        try container.encodeIfPresent(pumpMaximumBasalScheduleEntryCount, forKey: .pumpMaximumBasalScheduleEntryCount)
-         if !therapyProfiles.isEmpty {
-             try container.encode(therapyProfiles, forKey: .therapyProfiles)
-         }
-@@ -491,6 +519,7 @@ extension StoredSettings: Codable {
-         }
-         try container.encodeIfPresent(scheduledSwitchesSettledAt, forKey: .scheduledSwitchesSettledAt)
-         try container.encodeIfPresent(activeProfileSwitchTrigger, forKey: .activeProfileSwitchTrigger)
-+        try container.encodeIfPresent(activeProfileSwitchRequest, forKey: .activeProfileSwitchRequest)
-         try container.encode(syncIdentifier, forKey: .syncIdentifier)
-     }
- 
-@@ -534,11 +563,14 @@ extension StoredSettings: Codable {
-         case pumpDevice
-         case bloodGlucoseUnit
-         case automaticDosingStrategy
-+        case pumpSupportedBasalRates
-+        case pumpMaximumBasalScheduleEntryCount
-         case therapyProfiles
-         case activeProfileName
-         case scheduledSwitches
-         case scheduledSwitchesSettledAt
-         case activeProfileSwitchTrigger
-+        case activeProfileSwitchRequest
-         case syncIdentifier
-     }
- }
-diff --git a/LoopKit/LoopKit/TherapyProfile.swift b/LoopKit/LoopKit/TherapyProfile.swift
-index 7915634d..b405e026 100644
---- a/LoopKit/LoopKit/TherapyProfile.swift
-+++ b/LoopKit/LoopKit/TherapyProfile.swift
-@@ -159,8 +159,9 @@ public enum TherapyProfileSchedule: CaseIterable, Hashable {
- // MARK: - Fingerprint
- 
- extension TherapyProfile {
--    /// Identifies the profile's schedule values, so a change made from an outdated copy is refused. Canonical form, with
--    /// glucose values in `unit` and every value to three decimals:
-+    /// Identifies the profile's schedule values, so a change made from an outdated copy is refused. A service uploads it
-+    /// with each profile and a follower sends that value back with a remote command; the command's OTP, not the
-+    /// fingerprint, authorizes the command. Canonical form, with glucose values in `unit` and every value to three decimals:
-     /// `basal=<seconds>:<value>,...;carbratio=...;sens=...;target_low=...;target_high=...`, hashed with SHA-256, first
-     /// 16 hex characters. Nil when a glucose schedule has no values in `unit`.
-     public func fingerprint(unit: LoopUnit) -> String? {
-@@ -225,6 +226,7 @@ public enum TherapyProfileError: LocalizedError, Equatable {
-     case cannotDeleteDefault
-     case cannotRenameDefault
-     case conflict
-+    case fingerprintRequired
-     case noPump
-     case maximumBasalRateNotSet
-     case operationInProgress
-@@ -263,7 +265,9 @@ public enum TherapyProfileError: LocalizedError, Equatable {
-         case .cannotRenameDefault:
-             return String(format: LocalizedString("The %1$@ profile cannot be renamed", comment: "Therapy profile error: rename Default (1: Default)"), TherapyProfile.defaultName)
-         case .conflict:
--            return LocalizedString("The profile changed after these values were read. Review the profile and make the change again.", comment: "Therapy profile error: fingerprint mismatch")
-+            return LocalizedString("The profile changed on the phone after it was uploaded. Review it again and resend.", comment: "Therapy profile error: fingerprint mismatch")
-+        case .fingerprintRequired:
-+            return LocalizedString("The change does not say which version of the profile it was made from. Review it again and resend.", comment: "Therapy profile error: remote update without a fingerprint")
-         case .noPump:
-             return LocalizedString("No pump is configured, so the basal rates cannot be checked", comment: "Therapy profile error: no pump")
-         case .maximumBasalRateNotSet:
-@@ -277,7 +281,7 @@ public enum TherapyProfileError: LocalizedError, Equatable {
-         case .activeProfileChangedWhileEditing(let name):
-             return String(format: LocalizedString("The active profile changed to %1$@ while these settings were open, so the change was not saved. Open the settings again to edit %1$@.", comment: "Therapy profile error: active profile changed during an edit (1: active profile name)"), name)
-         case .settingsChangedWhileEditing:
--            return LocalizedString("These settings changed while they were open, for example by a scheduled switch, so the change was not saved. Open the settings again to see the current values.", comment: "Therapy profile error: settings changed during an edit")
-+            return LocalizedString("These settings changed on the phone while they were open, for example by a remote command, so the change was not saved. Open the settings again to see the current values.", comment: "Therapy profile error: settings changed during an edit")
-         case .invalidSchedule(let reason):
-             return reason
-         case .valueOutOfRange(let reason):
-@@ -415,6 +419,9 @@ public protocol TherapyProfileDelegate: AnyObject {
- 
-     func activateTherapyProfile(named name: String, expectedFingerprint: String?, trigger: TherapyProfileSwitchTrigger) async throws
- 
-+    /// Activates as above and keeps `request`, the remote command that asked for it, with the switch.
-+    func activateTherapyProfile(named name: String, expectedFingerprint: String?, trigger: TherapyProfileSwitchTrigger, request: DoseMetadata.RemoteRequest?) async throws
-+
-     /// Creates the profile when `originalName` is nil, else updates (and with a new name, renames) that profile.
-     /// Scheduled switches follow a rename.
-     func saveTherapyProfile(_ profile: TherapyProfile, originalName: String?, expectedFingerprint: String?) async throws
-@@ -432,6 +439,10 @@ public protocol TherapyProfileDelegate: AnyObject {
- }
- 
- public extension TherapyProfileDelegate {
-+    func activateTherapyProfile(named name: String, expectedFingerprint: String?, trigger: TherapyProfileSwitchTrigger, request: DoseMetadata.RemoteRequest?) async throws {
-+        try await activateTherapyProfile(named: name, expectedFingerprint: expectedFingerprint, trigger: trigger)
-+    }
-+
-     func activateTherapyProfile(named name: String) async throws {
-         try await activateTherapyProfile(named: name, expectedFingerprint: nil, trigger: .local)
-     }
-diff --git a/LoopKit/LoopKit/TherapyProfileValidator.swift b/LoopKit/LoopKit/TherapyProfileValidator.swift
-index f5517746..cdf9fdac 100644
---- a/LoopKit/LoopKit/TherapyProfileValidator.swift
-+++ b/LoopKit/LoopKit/TherapyProfileValidator.swift
-@@ -7,7 +7,7 @@
- 
- import Foundation
- 
--/// Checks therapy profiles before they are stored or activated.
-+/// Checks therapy profiles before they are stored or activated, for local and remote changes alike.
- /// A profile that breaks any rule is rejected as a whole; values are never adjusted to fit.
- public struct TherapyProfileValidator {
-     public static let maximumNameLength = 32
-@@ -199,6 +199,10 @@ public struct TherapyProfileValidator {
- 
-     private static let tolerance = 1e-6
- 
-+    private static func contains(_ range: ClosedRange<Double>, _ value: Double) -> Bool {
-+        value >= range.lowerBound - tolerance && value <= range.upperBound + tolerance
-+    }
-+
-     /// The lower correction range values the picker offers in `unit` above `suspendThreshold`, empty when the threshold
-     /// is above the correction range guardrail, so every correction range is below it.
-     static func correctionRangeLowerValues(suspendThreshold: GlucoseThreshold?, unit: LoopUnit) -> [Double] {
-@@ -210,10 +214,6 @@ public struct TherapyProfileValidator {
-         return (floor...upper).glucosePickerValues(unit: unit)
-     }
- 
--    private static func contains(_ range: ClosedRange<Double>, _ value: Double) -> Bool {
--        value >= range.lowerBound - tolerance && value <= range.upperBound + tolerance
--    }
--
-     /// True when `value` lies between the lowest and the highest of `values`.
-     private static func contains(_ values: [Double], _ value: Double) -> Bool {
-         guard let lowest = values.min(), let highest = values.max() else {
-@@ -221,6 +221,82 @@ public struct TherapyProfileValidator {
-         }
-         return contains(lowest...highest, value)
-     }
-+
-+    private var recommendedTargetBoundsInMilligramsPerDeciliter: ClosedRange<Double> {
-+        let mgdl = LoopUnit.milligramsPerDeciliter
-+        let absolute = Guardrail.correctionRange.absoluteBounds.doubleBounds(for: mgdl)
-+        let recommended = Guardrail.correctionRange.recommendedBounds.doubleBounds(for: mgdl)
-+        let lower = max(absolute.lowerBound, suspendThreshold?.quantity.doubleValue(for: mgdl) ?? absolute.lowerBound)
-+        return min(max(lower, recommended.lowerBound), recommended.upperBound)...recommended.upperBound
-+    }
-+
-+    // MARK: Edit limits
-+
-+    /// Limits for editing profiles elsewhere, such as in a caregiver app, in `unit`.
-+    public func editLimits(unit: LoopUnit) -> TherapyProfileEditLimits? {
-+        guard let maximumBasalRatePerHour, !supportedBasalRates.isEmpty else {
-+            return nil
-+        }
-+        let mgdl = LoopUnit.milligramsPerDeciliter
-+        let glucoseStep = unit == .millimolesPerLiter ? 0.1 : 1
-+        func glucose(_ range: ClosedRange<Double>) -> ClosedRange<Double> {
-+            let lower = LoopQuantity(unit: mgdl, doubleValue: range.lowerBound).doubleValue(for: unit)
-+            let upper = LoopQuantity(unit: mgdl, doubleValue: range.upperBound).doubleValue(for: unit)
-+            return Self.onStep(lower, glucoseStep, .up)...Self.onStep(upper, glucoseStep, .down)
-+        }
-+        // The correction range editor's step.
-+        let targetStep = unit.glucosePickerStride
-+        let targetValues = Guardrail.correctionRange.absoluteBounds.glucosePickerValues(unit: unit)
-+        let targetUpper = targetValues.max() ?? 0
-+        // With the glucose safety limit above the guardrail no correction range passes; the bounds collapse to the top.
-+        let targetLower = Self.correctionRangeLowerValues(suspendThreshold: suspendThreshold, unit: unit).min() ?? targetUpper
-+        let targetAbsolute = min(targetLower, targetUpper)...targetUpper
-+        let targetRecommended = glucose(recommendedTargetBoundsInMilligramsPerDeciliter)
-+        let sensitivityUnit: LoopUnit = unit == .millimolesPerLiter ? .millimolesPerLiterPerInternationalUnit : .milligramsPerDeciliterPerInternationalUnit
-+        let sensitivityValues = Guardrail.insulinSensitivity.allValues(forUnit: sensitivityUnit)
-+        let sensitivityAbsolute = (sensitivityValues.first ?? 0)...(sensitivityValues.last ?? 0)
-+        let sensitivityRecommended = glucose(Guardrail.insulinSensitivity.recommendedBounds.doubleBounds(for: .milligramsPerDeciliterPerInternationalUnit))
-+        let carbRatioAbsolute = Guardrail.carbRatio.absoluteBounds.doubleBounds(for: .gramsPerUnit)
-+        let carbRatioRecommended = Guardrail.carbRatio.recommendedBounds.doubleBounds(for: .gramsPerUnit)
-+        let basalRates = Guardrail.selectableBasalRates(supportedBasalRates: supportedBasalRates, maximumBasalRate: maximumBasalRatePerHour)
-+
-+        return TherapyProfileEditLimits(
-+            unit: unit,
-+            maximumBasalRatePerHour: max(maximumBasalRatePerHour, basalRates.last ?? maximumBasalRatePerHour),
-+            basalRates: basalRates,
-+            maximumBasalScheduleEntryCount: maximumBasalScheduleEntryCount,
-+            carbRatio: .init(bounds: carbRatioAbsolute, step: 0.1, recommended: carbRatioRecommended),
-+            sensitivity: .init(bounds: sensitivityAbsolute, step: glucoseStep, recommended: sensitivityRecommended),
-+            target: .init(bounds: targetAbsolute, step: targetStep, recommended: targetRecommended),
-+            maximumScheduleEntryCount: Self.maximumScheduleEntryCount,
-+            segmentInterval: Self.scheduleSegmentInterval)
-+    }
-+
-+    private static func onStep(_ value: Double, _ step: Double, _ rule: FloatingPointRoundingRule) -> Double {
-+        let steps = (value / step + (rule == .up ? -1e-9 : 1e-9)).rounded(rule)
-+        return (steps * step * 1000).rounded() / 1000
-+    }
-+}
-+
-+/// Bounds for editing profile values, as published to remote services.
-+public struct TherapyProfileEditLimits: Equatable {
-+    public struct ValueLimits: Equatable {
-+        public let bounds: ClosedRange<Double>
-+        public let step: Double
-+        public let recommended: ClosedRange<Double>?
-+    }
-+
-+    public let unit: LoopUnit
-+    /// The maximum basal rate, raised to the highest of `basalRates` when that is within the tolerance above it.
-+    public let maximumBasalRatePerHour: Double
-+    /// The supported basal rates up to the maximum basal rate.
-+    public let basalRates: [Double]
-+    public let maximumBasalScheduleEntryCount: Int?
-+    public let carbRatio: ValueLimits
-+    public let sensitivity: ValueLimits
-+    public let target: ValueLimits
-+    public let maximumScheduleEntryCount: Int
-+    public let segmentInterval: TimeInterval
- }
- 
- private extension ClosedRange where Bound == LoopQuantity {
 Submodule LoopOnboarding contains modified content
 diff --git a/LoopOnboarding/LoopOnboardingKitUI/View Controllers/OnboardingUICoordinator.swift b/LoopOnboarding/LoopOnboardingKitUI/View Controllers/OnboardingUICoordinator.swift
 index 0db16e8..80ac0c3 100644
@@ -2462,7 +2124,7 @@ index 7effe60..114b674 100644
  				A9246B2526231B3A00CCDCB3 /* OTPManager.swift in Sources */,
 diff --git a/NightscoutService/NightscoutServiceKit/Extensions/NightscoutService+TherapyProfiles.swift b/NightscoutService/NightscoutServiceKit/Extensions/NightscoutService+TherapyProfiles.swift
 new file mode 100644
-index 0000000..6f23e4d
+index 0000000..836b253
 --- /dev/null
 +++ b/NightscoutService/NightscoutServiceKit/Extensions/NightscoutService+TherapyProfiles.swift
 @@ -0,0 +1,1145 @@
@@ -3162,7 +2824,7 @@ index 0000000..6f23e4d
 +        guard let delegate = serviceDelegate as? TherapyProfileRemoteActionDelegate else {
 +            throw TherapyProfileRemoteCommandError.unavailable
 +        }
-+        let request = DoseMetadata.RemoteRequest(serviceIdentifier: pluginIdentifier, requestId: command.id, requester: command.envelope.enteredBy, requestedAt: command.envelope.sentAt)
++        let request = RemoteRequest(serviceIdentifier: pluginIdentifier, requestId: command.id, requester: command.envelope.enteredBy, requestedAt: command.envelope.sentAt)
 +        switch command.kind {
 +        case .switchProfile(let switchCommand):
 +            try await delegate.switchRemoteTherapyProfile(name: switchCommand.name, expectedFingerprint: switchCommand.fingerprint, request: request)
