@@ -2124,10 +2124,10 @@ index 7effe60..114b674 100644
  				A9246B2526231B3A00CCDCB3 /* OTPManager.swift in Sources */,
 diff --git a/NightscoutService/NightscoutServiceKit/Extensions/NightscoutService+TherapyProfiles.swift b/NightscoutService/NightscoutServiceKit/Extensions/NightscoutService+TherapyProfiles.swift
 new file mode 100644
-index 0000000..836b253
+index 0000000..4231c6e
 --- /dev/null
 +++ b/NightscoutService/NightscoutServiceKit/Extensions/NightscoutService+TherapyProfiles.swift
-@@ -0,0 +1,1145 @@
+@@ -0,0 +1,1146 @@
 +//
 +//  NightscoutService+TherapyProfiles.swift
 +//  NightscoutServiceKit
@@ -3269,7 +3269,8 @@ index 0000000..836b253
 +            currentCorrectionRange: currentCorrectionRange,
 +            forecastError: forecastError,
 +            testingDetails: testingDetails,
-+            algorithmExperiments: algorithmExperiments
++            algorithmExperiments: algorithmExperiments,
++            build: build
 +        )
 +    }
 +}
