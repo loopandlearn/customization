@@ -1,9 +1,9 @@
 Submodule Loop contains modified content
 diff --git a/Loop/Loop.xcodeproj/project.pbxproj b/Loop/Loop.xcodeproj/project.pbxproj
-index 9516e80c..608c63e9 100644
+index 7b415928..e5ea5a62 100644
 --- a/Loop/Loop.xcodeproj/project.pbxproj
 +++ b/Loop/Loop.xcodeproj/project.pbxproj
-@@ -452,6 +452,7 @@
+@@ -461,6 +461,7 @@
  		A9C62D882331703100535612 /* Service.swift in Sources */ = {isa = PBXBuildFile; fileRef = A9C62D852331703000535612 /* Service.swift */; };
  		A9C62D892331703100535612 /* LoggingServicesManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = A9C62D862331703000535612 /* LoggingServicesManager.swift */; };
  		A9C62D8A2331703100535612 /* ServicesManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = A9C62D872331703000535612 /* ServicesManager.swift */; };
@@ -11,7 +11,7 @@ index 9516e80c..608c63e9 100644
  		A9C62D8E2331708700535612 /* AuthenticationTableViewCell+NibLoadable.swift in Sources */ = {isa = PBXBuildFile; fileRef = A9C62D8D2331708700535612 /* AuthenticationTableViewCell+NibLoadable.swift */; };
  		A9CBE458248AB564008E7BA2 /* DoseStore+SimulatedCoreData.swift in Sources */ = {isa = PBXBuildFile; fileRef = A9CBE457248AB564008E7BA2 /* DoseStore+SimulatedCoreData.swift */; };
  		A9CBE45A248ACBE1008E7BA2 /* DosingDecisionStore+SimulatedCoreData.swift in Sources */ = {isa = PBXBuildFile; fileRef = A9CBE459248ACBE1008E7BA2 /* DosingDecisionStore+SimulatedCoreData.swift */; };
-@@ -1299,6 +1300,7 @@
+@@ -1316,6 +1317,7 @@
  		A9C62D852331703000535612 /* Service.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = Service.swift; sourceTree = "<group>"; };
  		A9C62D862331703000535612 /* LoggingServicesManager.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = LoggingServicesManager.swift; sourceTree = "<group>"; };
  		A9C62D872331703000535612 /* ServicesManager.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = ServicesManager.swift; sourceTree = "<group>"; };
@@ -19,7 +19,7 @@ index 9516e80c..608c63e9 100644
  		A9C62D8D2331708700535612 /* AuthenticationTableViewCell+NibLoadable.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = "AuthenticationTableViewCell+NibLoadable.swift"; sourceTree = "<group>"; };
  		A9CBE457248AB564008E7BA2 /* DoseStore+SimulatedCoreData.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "DoseStore+SimulatedCoreData.swift"; sourceTree = "<group>"; };
  		A9CBE459248ACBE1008E7BA2 /* DosingDecisionStore+SimulatedCoreData.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "DosingDecisionStore+SimulatedCoreData.swift"; sourceTree = "<group>"; };
-@@ -2317,6 +2319,7 @@
+@@ -2334,6 +2336,7 @@
  				7E69CFFB2A16A77E00203CBD /* ResetLoopManager.swift */,
  				A9C62D852331703000535612 /* Service.swift */,
  				A9C62D872331703000535612 /* ServicesManager.swift */,
@@ -27,7 +27,7 @@ index 9516e80c..608c63e9 100644
  				C1F7822527CC056900C0919A /* SettingsManager.swift */,
  				A96DAC2B2838F31200D94E38 /* SharedLogging.swift */,
  				E9BB27AA23B85C3500FB4987 /* SleepStore.swift */,
-@@ -3805,6 +3808,7 @@
+@@ -3829,6 +3832,7 @@
  				A96DAC242838325900D94E38 /* DiagnosticLog.swift in Sources */,
  				A9CBE45A248ACBE1008E7BA2 /* DosingDecisionStore+SimulatedCoreData.swift in Sources */,
  				A9C62D8A2331703100535612 /* ServicesManager.swift in Sources */,
@@ -36,40 +36,26 @@ index 9516e80c..608c63e9 100644
  				A9347F2F24E7508A00C99C34 /* WatchHistoricalCarbs.swift in Sources */,
  				C10509792D8B636900118A37 /* Environment+TemporaryPresetsManager.swift in Sources */,
 diff --git a/Loop/Loop/Managers/DeviceDataManager.swift b/Loop/Loop/Managers/DeviceDataManager.swift
-index d4d18635..7899426b 100644
+index 26031be7..6d75e6fa 100644
 --- a/Loop/Loop/Managers/DeviceDataManager.swift
 +++ b/Loop/Loop/Managers/DeviceDataManager.swift
-@@ -821,18 +821,27 @@ extension DeviceDataManager {
-         metadata.activationType = activationType
-         let doseId = await newDoseId(for: metadata)
- 
-+        // A remote command reports the pump's error to its sender and sends its own failure notification
-+        let rethrowsErrors = metadata.origin == .remote
-+
-         do {
+@@ -825,8 +825,13 @@ extension DeviceDataManager {
              try await pumpManager.enactBolus(doseId: doseId, units: units, activationType: activationType)
          } catch PumpManagerError.uncertainDelivery {
-             // Do not generate notification on uncertain delivery error
-+            if rethrowsErrors {
+             // Treated as delivered: no failure notification, and callers record the bolus.
++            // A remote command reports the uncertainty to its sender.
++            if metadata.origin == .remote {
 +                throw PumpManagerError.uncertainDelivery
 +            }
          } catch {
 -            if !activationType.isAutomatic, let error = error as? PumpManagerError {
-+            if !activationType.isAutomatic, !rethrowsErrors, let error = error as? PumpManagerError {
++            // A remote command sends its own failure notification
++            if !activationType.isAutomatic, metadata.origin != .remote, let error = error as? PumpManagerError {
                  do {
                      try await NotificationManager.sendBolusFailureNotification(for: error, units: units, at: Date(), decisionId: metadata.decisionId, activationType: activationType)
                  } catch {
-                     log.error("Error sending bolus failure notification %{public}@", String(describing: error))
-                 }
-             }
-+            if rethrowsErrors {
-+                throw error
-+            }
-         }
-     }
- 
 diff --git a/Loop/Loop/Managers/LoopAppManager.swift b/Loop/Loop/Managers/LoopAppManager.swift
-index ba0b6054..42e679c2 100644
+index 8fd74a82..3e50660d 100644
 --- a/Loop/Loop/Managers/LoopAppManager.swift
 +++ b/Loop/Loop/Managers/LoopAppManager.swift
 @@ -383,6 +383,7 @@ class LoopAppManager: NSObject {
@@ -80,7 +66,7 @@ index ba0b6054..42e679c2 100644
  
          statefulPluginManager = StatefulPluginManager(pluginManager: pluginManager, servicesManager: servicesManager)
  
-@@ -1107,6 +1108,29 @@ extension LoopAppManager: ServicesManagerDosingDelegate {
+@@ -1110,6 +1111,29 @@ extension LoopAppManager: ServicesManagerDosingDelegate {
      }
  }
  
